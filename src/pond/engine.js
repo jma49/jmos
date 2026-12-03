@@ -48,7 +48,20 @@ import {
 import { FPS, IDLE_AFTER, due, learnBeat, simSteps } from './clock.js';
 import { PERF, add, count, frameDone, span } from './perf.js';
 import { titleWords } from './words';
-import { describe, rub, sCurve, strokeLifted, strokeMoving, tapsLook, thrown } from './gestures';
+import {
+  describe,
+  emptyKeyState,
+  flushShortcut,
+  rub,
+  sCurve,
+  SHORTCUT_DELAY,
+  stepComposed,
+  stepKey,
+  strokeLifted,
+  strokeMoving,
+  tapsLook,
+  thrown
+} from './gestures';
 import { crowdsPainting, underPainting } from './hang.js';
 import { paintingOf, seasonAmounts } from './seasons.js';
 import { dragonCopy, dragonHead, dragonSpine, dragonSrc, drawDragon, drawDragonStars, makeDragon } from './dragon.js';
@@ -772,12 +785,16 @@ function seeVisitors(list) {
   const here = new Set(list.map((v) => v.id));
   for (const v of list) {
     if (others.has(v.id)) {
-      others.get(v.id).tag.textContent = v.username || 'a visitor';
+      const k = others.get(v.id);
+      k.anonymous = !v.username;
+      k.tag.textContent = v.username || L('a visitor', ZH.visitor);
+      k.tagW = 0;
       continue;
     }
     const k = new Koi({
       id: v.id,
-      name: v.username || 'a visitor',
+      name: v.username || L('a visitor', ZH.visitor),
+      anonymous: !v.username,
       dot: v.color,
       base: WHITE,
       fin: 'rgba(244,241,234,0.5)',
@@ -934,9 +951,11 @@ function drawPads() {
   c.clearRect(0, 0, padCv.width, padCv.height);
   c.setTransform(s, 0, 0, s, 0, 0);
   padSpots = [];
+  const lush = look === 'monet' ? Math.max(AM.lush, 0.72) : AM.lush,
+    bloom = look === 'monet' ? Math.max(AM.bloom, 0.65) : AM.bloom;
   for (const [x, y, r0, rot, kind] of PADS()) {
-    const grow = kind === 2 ? sstep(0.55, 0.95, AM.lush) : sstep(0.02, 0.45, AM.lush),
-      r = r0 * (0.55 + 0.45 * AM.lush) * Math.sqrt(grow);
+    const grow = kind === 2 ? sstep(0.55, 0.95, lush) : sstep(0.02, 0.45, lush),
+      r = r0 * (0.55 + 0.45 * lush) * Math.sqrt(grow);
     if (grow < 0.03) continue;
     // in ink no pad lies under the season's painting: the painting has that part of the paper
     if (inkOn && crowdsPainting(x * W, y * H, W, H, inkSeason())) continue;
@@ -1106,10 +1125,10 @@ function drawPads() {
       c.drawImage(waterLily, ci * 192, 384, 192, 192, clamp(x * W, d / 2, W - d / 2) - d / 2 + Math.cos(rot) * r * 0.1, y * H - r * 0.12 - d / 2, d, d);
     } else if (real) {
       // (no flower out of its season)
-    } else if (lily && kind === 1 && (AM.bloom > 0.05 || AM.petals > 0.3)) {
+    } else if (lily && kind === 1 && (bloom > 0.05 || AM.petals > 0.3)) {
       const pink = Math.floor(r0 * 5) % 2,
-        [ci, cj] = AM.bloom > 0.55 ? (pink ? [1, 2] : [3, 1]) : AM.bloom > 0.05 ? (pink ? [2, 2] : [0, 2]) : [3, 2],
-        d = (big ? 96 : 76) * (0.6 + 0.4 * Math.max(AM.bloom, 0.3));
+        [ci, cj] = bloom > 0.55 ? (pink ? [1, 2] : [3, 1]) : bloom > 0.05 ? (pink ? [2, 2] : [0, 2]) : [3, 2],
+        d = (big ? 96 : 76) * (0.6 + 0.4 * Math.max(bloom, 0.3));
       c.drawImage(lilyPic, ci * 256, cj * 256, 256, 256, clamp(x * W, d / 2, W - d / 2) - d / 2 + Math.cos(rot) * r * 0.1, y * H - r * 0.12 - d / 2, d, d);
     } else if (kind === 1 && AM.bloom > 0.05) {
       const fr = 34 * (0.35 + 0.65 * AM.bloom) * (big ? 1 : 0.8),
@@ -1294,8 +1313,8 @@ function setYear(y) {
 const TERM_JA = { 惊蛰: '啓蟄', 谷雨: '穀雨', 小满: '小満', 芒种: '芒種', 处暑: '処暑' };
 function showTerm() {
   const i = Math.floor(yearGoal) % 24;
-  // one character a cell, each centred by its ink (alignInk), so the column stands straight
-  $('#kuanTxt').innerHTML = [...`${TERMS[i][0]}画池塘`].map((ch) => `<span>${ch}</span>`).join('');
+  // one character a cell, each centred by its ink (alignInk); the solar term stands above in #termV
+  $('#kuanTxt').innerHTML = [...'画池塘'].map((ch) => `<span>${ch}</span>`).join('');
   placeKuan();
   paintInk();
   $('#termV').innerHTML = [...((lang === 'ja' && TERM_JA[TERMS[i][0]]) || TERMS[i][0])].map((ch) => `<span>${ch}</span>`).join('');
@@ -1532,8 +1551,8 @@ vec3 lookUkiyo(){
     vec2 cl=vec2(floor(s*2.),floor((d-edge)/6.)); float hh=fract(sin(dot(cl,vec2(12.9898,78.233))+b.x)*43758.5453);
     vec2 fp=vec2((fract(s*2.)-.5)*R*.22,fract((d-edge)/6.)*6.-3.);
     c=mix(c,vec3(.96,.93,.84),step(.8,hh)*step(edge+2.,d)*step(d,edge+18.*life)*step(length(fp),1.9*life+.3)); }
-  // winter: flat pale-blue ice with dark key-line cracks, the snow as cream flecks
-  if(gIce>0.){ c=mix(c,mix(vec3(.46,.62,.74),vec3(.2,.33,.5),gCalm),step(.5,gIce)); c=mix(c,vec3(.05,.1,.2),step(.3,gHit.x));
+  // winter: deep icy Prussian blue with dark key-line cracks, keeping cream almanac text legible
+  if(gIce>0.){ c=mix(c,mix(vec3(.28,.44,.58),vec3(.16,.28,.44),gCalm),step(.5,gIce)); c=mix(c,vec3(.05,.1,.2),step(.3,gHit.x));
     c=mix(c,vec3(.96,.93,.84),step(1.-.1*uSnow,hash1(floor(gP/9.)))*step(.5,gIce)*(1.-gCalm)*step(length(fract(gP/9.)-.5),.24)); }
   // where the pointer rests the baren has just gone over the block: the ink lies fuller and darker, in the
   // round streaks the pad leaves
@@ -1595,12 +1614,15 @@ vec3 lookBlueprint(){
     float t=b.z, R=12.+50.*sqrt(t), d=length(P-b.xy), k=exp(-t*.4);
     vec2 v=abs(P-b.xy);
     c=mix(c,vec3(.95,.98,1.),(exp(-pow((d-R)/1.,2.))+ (1.-smoothstep(.5,1.,min(v.x,v.y)))*step(max(v.x,v.y),R*1.25)*.8)*k); }
-  // winter: the ice hatched, its cracks drawn with a dashed line beside them as a dimension is, the snow as small crosses
-  if(gIce>0.){ c=mix(c,vec3(.85,.92,1.),step(abs(fract((gP.x+gP.y)/10.)-.5),.06)*gIce*.35);
-    c=mix(c,vec3(.96,.98,1.),clamp(gHit.x*1.2,0.,1.));
-    c=mix(c,vec3(.85,.92,1.),step(abs(gHit.w-6.),.5)*step(.5,fract((gP.x+gP.y)*.09))*.7);
+  // winter: the ice hatched, masked clear inside the top-right CAD title block so the almanac reads cleanly
+  if(gIce>0.){
+    float titleBox=(1.-smoothstep(115.,155.,gP.y))*smoothstep(uCss.x-min(420.,uCss.x*.62),uCss.x-min(360.,uCss.x*.54),gP.x);
+    float hatchK=1.-titleBox*.85;
+    c=mix(c,vec3(.85,.92,1.),step(abs(fract((gP.x+gP.y)/10.)-.5),.06)*gIce*.35*hatchK);
+    c=mix(c,vec3(.96,.98,1.),clamp(gHit.x*1.2,0.,1.)*hatchK);
+    c=mix(c,vec3(.85,.92,1.),step(abs(gHit.w-6.),.5)*step(.5,fract((gP.x+gP.y)*.09))*.7*hatchK);
     vec2 cc=fract(gP/16.)-.5; float cr=clamp(step(abs(cc.x),.03)*step(abs(cc.y),.18)+step(abs(cc.y),.03)*step(abs(cc.x),.18),0.,1.);
-    c=mix(c,vec3(.95,.98,1.),cr*step(1.-.35*uSnow,hash1(floor(gP/16.)))*step(.5,gIce)); }
+    c=mix(c,vec3(.95,.98,1.),cr*step(1.-.35*uSnow,hash1(floor(gP/16.)))*step(.5,gIce)*hatchK); }
   // the draughtsman's square follows the pointer: a dashed cross through it, ticked every 10 px (longer
   // every 50), and a small ring, fading out away from it
   { vec2 d=P-uPtr, a=abs(d); float fall=exp(-dot(d,d)/90000.)*(1.-gCalm*.6);
@@ -1623,7 +1645,7 @@ vec3 lookAscii(){
   vec2 q=gp; float sf=sin(q.x*2.3-q.y*1.7+uTime*.11)+.6*sin(q.y*3.1+q.x*.9-uTime*.08)+.9*noise(q*1.6+uTime*.03)+gH*6.;
   float sd=abs(fract(sf*1.5)-.5)/max(fwidth(sf*1.5),1e-4);
   // (kept off the corner, where the season and the time are written)
-  float corner=(1.-smoothstep(100.,150.,gP.y))*smoothstep(uCss.x-480.,uCss.x-420.,gP.x);
+  float corner=(1.-smoothstep(105.,145.,gP.y))*smoothstep(uCss.x-min(460.,uCss.x*.66),uCss.x-min(400.,uCss.x*.56),gP.x);
   c+=vec3(.12,.2,.2)*(1.-smoothstep(1.5,3.5,sd))*(1.-gCalm*.95)*(1.-corner);
   // round the pointer, as under a loupe on the map, the contours come in three times as close and brighter
   vec2 tw=gP-uPtr; float near=exp(-dot(tw,tw)/14000.), sd2=abs(fract(sf*4.5)-.5)/max(fwidth(sf*4.5),1e-4);
@@ -1637,7 +1659,9 @@ vec3 lookAscii(){
   for(int i=0;i<10;i++){ vec3 b=uBlot[i]; if(b.z<0.) continue;
     float t=b.z, R=10.+90.*sqrt(t), d=length(gP-b.xy); c+=vec3(.55,.8,.8)*exp(-pow((d-R)/6.,2.))*exp(-t*.8); }
   // winter: the ice a grey field that types as dots, its cracks bright, the snow dense
-  if(gIce>0.){ float k=1.-gCalm*.9; c=mix(c,vec3(.1,.13,.15),gIce*.5*k); c+=vec3(.7,.85,.9)*gHit.x; c=mix(c,vec3(.6,.66,.66),step(.993,hash1(floor(gP/17.)))*uSnow*gIce*k); }
+  if(gIce>0.){ float k=(1.-gCalm*.9)*(1.-corner); c=mix(c,vec3(.1,.13,.15),gIce*.5*k); c+=vec3(.7,.85,.9)*gHit.x*(1.-corner); c=mix(c,vec3(.6,.66,.66),step(.993,hash1(floor(gP/17.)))*uSnow*gIce*k); }
+  // keep the dot matrix clear behind the top-right almanac so clock and pentad read cleanly
+  c=mix(c,vec3(.01,.016,.018),corner*.92);
   return c;
 }
 vec3 look(int s){
@@ -1692,7 +1716,7 @@ vec3 edgeCol(int s){
 void main(){
   vec2 uv=vUv, px=1./uGrid; float asp=uRes.x/uRes.y; vec2 ia=vec2(1./asp,1.); vec2 p=vec2(uv.x*asp,uv.y), P=uv*uCss;
   float h=texture(uH,uv).r, hl=texture(uH,uv-vec2(px.x,0.)).r, hr=texture(uH,uv+vec2(px.x,0.)).r, hu=texture(uH,uv-vec2(0.,px.y)).r, hd=texture(uH,uv+vec2(0.,px.y)).r;
-  float fld=min(min(uv.x,1.-uv.x)*asp,min(uv.y,1.-uv.y))*2.+(texture(uIceN,uv).r-.5)*.5, cI=uIce*1.4;
+  float fld=min(min(uv.x,1.-uv.x)*max(1.,asp),min(uv.y,1.-uv.y)*max(1.,1./asp))*2.+(texture(uIceN,uv).r-.5)*.5, cI=uIce*1.4;
   float ice=uIce<=0.?0.:1.-smoothstep(cI-.08,cI+.02,fld);
   vec4 hit=vec4(0.,0.,0.,99.);
   if(ice>0.){ vec2 Pw=P+vec2(hr-hl,hd-hu)*25.; for(int i=0;i<6;i++){ if(uCrack[i].z<0.) continue; vec4 s=struck(Pw,uCrack[i],uBroke[i]); hit=vec4(max(hit.x,s.x),max(hit.y,s.y),max(hit.z,s.z),min(hit.w,s.w)); } ice*=1.-hit.y; }
@@ -1739,13 +1763,15 @@ void main(){
   col=mix(col,uSky,clamp(length(g)*2.2,0.,1.)*.26*(1.-ice));
   col+=uSky*spec*.85;
   vec2 md=(uv-uMoonPos)*vec2(asp,1.)+g*2.4;
-  // the sun's glint by day where the moon's light lies at night: pressed, the lights go out (glow)
-  col+=uGlint*(1.-uMoon)*(1.-ice*.7)*(vec3(1.,.98,.92)*smoothstep(.022,.006,length(md))*.55+vec3(1.,.95,.85)*exp(-dot(md,md)*160.)*.22);
+  // subtle pale daytime moon reflection and sun glint where the night moon lies: pressed, the lights go out (glow)
+  float mdist=length(md);
+  vec3 dayCue=vec3(1.,.98,.93)*smoothstep(.032,.010,mdist)*.44+vec3(.92,.96,1.)*smoothstep(.0045,0.,abs(mdist-.026))*.2+vec3(1.,.96,.88)*exp(-dot(md,md)*120.)*.24;
+  col+=uGlint*(1.-uMoon)*(1.-ice*.55)*dayCue;
   // the dragon lights the water gold about its head as it goes
   if(uDragon.z>0.){ vec2 dd=P-uDragon.xy; col+=vec3(1.,.72,.3)*(exp(-dot(dd,dd)/60000.)*.3+exp(-dot(dd,dd)/6000.)*.12)*uDragon.z; }
   // the moon's phase (uMoonPh: how much is lit, and which side): the dark part of the disc is cut away
   float mlit=smoothstep(-.12,.12,uMoonPh.y*md.x/.034-(1.-2.*uMoonPh.x));
-  col+=uMoon*(1.-ice*.7)*(vec3(.95,.97,1.)*smoothstep(.05,.018,length(md))*.6*mlit+vec3(.5,.62,.85)*exp(-dot(md,md)*60.)*.3*(.2+.8*uMoonPh.x));
+  col+=uMoon*(1.-ice*.7)*(vec3(.95,.97,1.)*smoothstep(.05,.018,mdist)*.6*mlit+vec3(.5,.62,.85)*exp(-dot(md,md)*60.)*.3*(.2+.8*uMoonPh.x));
   // stars on a clear night, a few, shaken by the ripples
   if(uStars>0.){ vec2 sp=(P+g*40.)/6., sc=floor(sp); float st=step(.9965,hash1(sc+7.1))*(.55+.45*sin(uTime*2.3+hash1(sc)*40.));
     col+=vec3(.82,.88,1.)*st*smoothstep(1.,.25,length(fract(sp)-.5)*6.)*uStars*(1.-ice)*(1.-calm*.8)*.9; }
@@ -1759,6 +1785,8 @@ void main(){
     ic+=vec3(.9,.97,1.)*smoothstep(0.,.3,ice)*(1.-smoothstep(.3,.9,ice))*.34;
     ic+=vec3(.1)*pow(max(0.,1.-length(uv-vec2(.25,.2))*1.25),3.);
     col=mix(col,ic,ice*.93);
+    // keep a pale glint visible even when winter edge ice reaches uMoonPos
+    col+=uGlint*(1.-uMoon)*ice*.32*dayCue;
   }
   if(hit.y>0.){   // where it has been broken through: the lip of the ice seen in the water, and the plates afloat
     col=mix(col,vec3(.6,.8,.9),smoothstep(-9.,0.,hit.w)*hit.y*.3);
@@ -2188,8 +2216,8 @@ function noiseIce() {
   };
   for (let j = 0; j < GH; j++)
     for (let i = 0; i < GW; i++) {
-      const x = (i / GW) * (W / H) * 2.6,
-        y = (j / GH) * 2.6;
+      const x = (i / GW) * Math.max(1, W / H) * 2.6,
+        y = (j / GH) * Math.max(1, H / W) * 2.6;
       iceN[j * GW + i] = 0.5 * vn(x, y) + 0.3 * vn(x * 2.1 + 5, y * 2.1) + 0.2 * vn(x * 4.3, y * 4.3 + 9);
     }
   if (glOK) {
@@ -2204,12 +2232,14 @@ function setIce() {
   iceKey = key;
   if (AM.ice > 0 && iceNew) noiseIce();
   const c = AM.ice * 1.4,
-    asp = W / H;
+    asp = W / H,
+    sx = Math.max(1, asp),
+    sy = Math.max(1, 1 / asp);
   for (let j = 0; j < GH; j++)
     for (let i = 0; i < GW; i++) {
       const u = (i + 0.5) / GW,
         v = (j + 0.5) / GH,
-        f = Math.min(Math.min(u, 1 - u) * asp, Math.min(v, 1 - v)) * 2 + (iceN[j * GW + i] - 0.5) * 0.5;
+        f = Math.min(Math.min(u, 1 - u) * sx, Math.min(v, 1 - v) * sy) * 2 + (iceN[j * GW + i] - 0.5) * 0.5;
       iceB[j * GW + i] = AM.ice <= 0 ? 0 : 1 - sstep(c - 0.08, c + 0.02, f);
     }
   holes(true);
@@ -3456,16 +3486,51 @@ const HOME = {
   say: $('.say').innerHTML,
   talk: $('#talk > span:last-child').textContent
 };
+function syncUiLabels() {
+  const g = $('#gauge'),
+    spans = g.querySelectorAll('span');
+  g.setAttribute('aria-label', L('Focus depth', ZH.gauge.label));
+  if (spans.length === 3) {
+    spans[0].textContent = L('surface', ZH.gauge.surface);
+    spans[1].textContent = L('koi', ZH.gauge.koi);
+    spans[2].textContent = L('bed', ZH.gauge.bed);
+  }
+  g.setAttribute(
+    'aria-valuetext',
+    focusGoal < 0.3 ? L('the surface', ZH.gauge.surface) : focusGoal < 0.78 ? L('the koi', ZH.gauge.koi) : L('the bed', ZH.gauge.bed)
+  );
+  $('#snd').setAttribute('aria-label', muted ? L('Turn the sound on', ZH.ui.soundOn) : L('Turn the sound off', ZH.ui.soundOff));
+  const cleared = 'clear' in pond.dataset;
+  $('#clear').setAttribute('aria-label', cleared ? L('Show the glass', ZH.ui.glassShow) : L('Hide the glass', ZH.ui.glassHide));
+  const backLabel = L('Return to the water', ZH.ui.backWater);
+  $('#waterBtn').setAttribute('aria-label', backLabel);
+  $('#waterBtn').title = backLabel;
+  if (you?.tag) {
+    you.tag.textContent = L('you', ZH.you);
+    you.tagW = 0;
+  }
+  for (const k of others.values()) {
+    if (k.anonymous && k.tag) {
+      k.tag.textContent = L('a visitor', ZH.visitor);
+      k.tagW = 0;
+    }
+  }
+}
 function speak() {
+  document.documentElement.lang = lang;
   pond.lang = lang;
   $('#termV').lang = lang === 'ja' ? 'ja' : 'zh';
   $('.say').innerHTML = zhOn ? `${esc(ZH.say)} <button class="tlink" data-sheet="seals">${esc(ZH.faces)}</button>` : HOME.say;
   document.querySelectorAll('.toc .go').forEach((go) => (go.querySelector('b').textContent = chapterName(go.dataset.sheet)));
   $('#talk > span:last-child').textContent = zhOn ? ZH.talk : HOME.talk;
+  const wh = $('#whisper');
+  if (wh && wh.dataset.kind === 'hint') wh.textContent = SEAL_WORDS[lang].line;
+  syncUiLabels();
   setHero(salute()[0]);
   showTerm();
   tick();
   fillNotes();
+  fillMusic();
   sealsEntry();
   if (sheetOpen() && sheetId) openSheet(sheetId);
 }
@@ -3622,13 +3687,14 @@ function setLook(name, from) {
   else {
     const r = (from || $('#termV')).getBoundingClientRect(),
       pr = pond.getBoundingClientRect();
-    inkO = [r.left - pr.left + r.width / 2, r.top - pr.top + r.height / 2];
+    inkO = r.width > 0 ? [r.left - pr.left + r.width / 2, r.top - pr.top + r.height / 2] : [W - 60, H - 40];
   }
   const far = Math.hypot(Math.max(inkO[0], W - inkO[0]), Math.max(inkO[1], H - inkO[1])) + 220;
   inkMax = top === 'blueprint' ? H + 40 : top === 'ukiyo' ? (W + H) * 0.7072 + 40 : far;
   if (name === 'water' && inkR > inkMax) inkR = inkMax;
   clueNow();
   $('#inkBtn').setAttribute('aria-pressed', String(inkOn));
+  $('#waterBtn').hidden = name === 'water';
   clearTimeout(lookTimer);
   // The page's type fades as the look starts to come and comes back in its colours partway in, both on
   // the arrival's own clock: the arrival waits for its pass, and on the wall clock the type was gone, or
@@ -4036,11 +4102,12 @@ function drawDims(c) {
       c.lineTo(P[0] + Math.cos(a - 0.35) * 7 * d, P[1] + Math.sin(a - 0.35) * 7 * d);
       c.stroke();
     }
+    const PX_PER_M = 210;
     c.save();
     c.translate((A[0] + B[0]) / 2 + nx * 0.5, (A[1] + B[1]) / 2 + ny * 0.5);
     c.rotate(Math.cos(a) < 0 ? a + Math.PI : a);
     c.textAlign = 'center';
-    c.fillText(`L ${(k.size / 100).toFixed(2)} m · v ${(k.sp / 100).toFixed(2)} m/s`, 0, 4);
+    c.fillText(`L ${(k.size / PX_PER_M).toFixed(2)} m · v ${(k.sp / PX_PER_M).toFixed(2)} m/s`, 0, 4);
     c.restore();
   }
   for (const b of blots) {
@@ -4051,7 +4118,7 @@ function drawDims(c) {
     c.moveTo(b.x, b.y);
     c.lineTo(b.x + R * 0.7071, b.y - R * 0.7071);
     c.stroke();
-    c.fillText(`R ${(R / 100).toFixed(2)}`, b.x + R * 0.7071 + 4, b.y - R * 0.7071 - 4);
+    c.fillText(`R ${(R / 210).toFixed(2)}`, b.x + R * 0.7071 + 4, b.y - R * 0.7071 - 4);
   }
   // the two visitors, labelled as a drawing labels its parts
   c.textAlign = 'left';
@@ -4398,7 +4465,10 @@ function setFocus(v) {
   focusGoal = clamp(v, 0, 1);
   focusLive = T + 1.4;
   $('#gauge').setAttribute('aria-valuenow', Math.round(focusGoal * 100));
-  $('#gauge').setAttribute('aria-valuetext', focusGoal < 0.3 ? 'the surface' : focusGoal < 0.78 ? 'the koi' : 'the bed');
+  $('#gauge').setAttribute(
+    'aria-valuetext',
+    focusGoal < 0.3 ? L('the surface', ZH.gauge.surface) : focusGoal < 0.78 ? L('the koi', ZH.gauge.koi) : L('the bed', ZH.gauge.bed)
+  );
 }
 pond.addEventListener(
   'wheel',
@@ -4435,7 +4505,9 @@ pond.addEventListener(
 
 /* ================= what the panes hold ================= */
 let NOTES = [];
-const PLAY = '<svg width="10" height="10" viewBox="0 0 12 12"><path d="M2.5 1v10l8-5z"/></svg>';
+const PLAY = '<svg width="10" height="10" viewBox="0 0 12 12"><path d="M2.5 1v10l8-5z"/></svg>',
+  PREV = '<svg width="11" height="11" viewBox="0 0 12 12"><path d="M2 2h1.6v8H2zM10 2L4.2 6 10 10z"/></svg>',
+  NEXT = '<svg width="11" height="11" viewBox="0 0 12 12"><path d="M8.4 2H10v8H8.4zM2 2l5.8 4L2 10z"/></svg>';
 // The pond speaks English, Chinese or Japanese, chosen with En / 中 / 日 (content.ts, ZH and JA): L(en, zh) picks the words for now.
 let ZH = lang === 'ja' ? D.ja : D.zh;
 const L = (en, zh) => (zhOn ? zh : en);
@@ -4484,10 +4556,21 @@ function fillMusic() {
   $('#npTitle').textContent = song ? song.title : m.ready ? '' : LEAD.title;
   $('#npWho').textContent = song ? song.artist : m.ready ? '' : LEAD.artist;
   $('#songMore').textContent = m.songs.length || '';
+  const playLabel = m.playing ? L('Pause music', ZH.ui.pause) : L('Play music', ZH.ui.play),
+    iconPath = m.playing ? '<path d="M2 1h3v10H2zM7 1h3v10H7z"/>' : '<path d="M2.5 1v10l8-5z"/>';
   $('#play').setAttribute('aria-pressed', String(m.playing));
-  $('#play').setAttribute('aria-label', m.playing ? 'Pause music' : 'Play music');
-  $('#playIcon').innerHTML = m.playing ? '<path d="M2 1h3v10H2zM7 1h3v10H7z"/>' : '<path d="M2.5 1v10l8-5z"/>';
+  $('#play').setAttribute('aria-label', playLabel);
+  $('#playIcon').innerHTML = iconPath;
   $('#bars').toggleAttribute('data-on', m.playing);
+  const nowPlay = $('#nowPlay');
+  if (nowPlay) {
+    nowPlay.setAttribute('aria-pressed', String(m.playing));
+    nowPlay.setAttribute('aria-label', playLabel);
+    const ni = $('#nowPlayIcon');
+    if (ni) ni.innerHTML = iconPath;
+  }
+  const merr = $('#musicErr');
+  if (merr) merr.textContent = m.unavailable ? L("Couldn't reach YouTube to play music right now.", ZH.music.unavailable) : '';
   const list = $('#songList');
   // (a sheet opened before the songs came is drawn again once they have)
   if (list && list.querySelectorAll('li[data-i]').length !== m.songs.length && sheetId === 'music' && sheetOpen()) {
@@ -4519,26 +4602,33 @@ const SHEETS = {
     }</div>`,
   music: () => {
     const m = music(),
-      song = m.songs[m.index];
-    return `<h1>${L("What's on", ZH.music.title)}</h1><p class="lede">${L("Ryuichi Sakamoto, mostly at the piano: what I put on when it's quiet. The pond's sound switch turns him down too.", ZH.music.lede)}</p>
-    ${song ? `<div class="now-song"><img id="nowCover" src="${coverOf(song)}" alt=""><div><b id="nowTitle">${esc(song.title)}</b><span id="nowWho">${esc(song.artist)}</span></div></div>` : ''}
-    <ul class="rows songs" id="songList">${m.songs.map((t, i) => `<li data-i="${i}" ${i === m.index ? 'data-now' : ''}><button data-song="${i}" aria-label="Play ${esc(t.title)}">${PLAY}</button><b>${esc(t.title)}</b><span class="who">${esc(t.artist)}</span></li>`).join('') || `<li class="empty">${L('The songs are on their way.', ZH.music.empty)}</li>`}</ul>`;
+      song = m.songs[m.index],
+      playLabel = m.playing ? L('Pause music', ZH.ui.pause) : L('Play music', ZH.ui.play);
+    return `<h1>${L("What's on", ZH.music.title)}</h1><p class="lede">${L('Ryuichi Sakamoto, mostly at the piano: what I put on when it’s quiet (the rest of the library is on <a href="/os">the old desktop</a>). The pond’s sound switch turns him down too.', ZH.music.lede)}</p>
+    ${song ? `<div class="now-song"><img id="nowCover" src="${coverOf(song)}" alt=""><div class="now-meta"><b id="nowTitle">${esc(song.title)}</b><span id="nowWho">${esc(song.artist)}</span></div><div class="now-ctl"><button type="button" data-music="prev" aria-label="${esc(L('Previous song', ZH.ui.prev))}">${PREV}</button><button type="button" data-music="toggle" id="nowPlay" aria-pressed="${m.playing}" aria-label="${esc(playLabel)}"><svg id="nowPlayIcon" width="11" height="11" viewBox="0 0 12 12">${m.playing ? '<path d="M2 1h3v10H2zM7 1h3v10H7z"/>' : '<path d="M2.5 1v10l8-5z"/>'}</svg></button><button type="button" data-music="next" aria-label="${esc(L('Next song', ZH.ui.next))}">${NEXT}</button></div></div>` : ''}
+    <p class="err" id="musicErr" role="status">${m.unavailable ? esc(L("Couldn't reach YouTube to play music right now.", ZH.music.unavailable)) : ''}</p>
+    <ul class="rows songs" id="songList">${m.songs.map((t, i) => `<li data-i="${i}" ${i === m.index ? 'data-now' : ''}><button data-song="${i}" aria-label="${esc(L('Play music', ZH.ui.play))}: ${esc(t.title)}">${PLAY}</button><b>${esc(t.title)}</b><span class="who">${esc(t.artist)}</span></li>`).join('') || `<li class="empty">${L('The songs are on their way.', ZH.music.empty)}</li>`}</ul>`;
   },
   notes:
     () => `<h1>${L('Paper boats', ZH.notes.title)}</h1><p class="lede">${L('The guestbook. Leave a line, a few a day; it sails off across the pond as a boat, and whoever comes by can read it.', ZH.notes.lede)}</p>
     ${noteForm()}<ul class="notes" id="noteAll">${notesHtml()}</ul>`,
-  chat: () => `<h1>${L('Chat', ZH.chat.title)}</h1><p class="lede" id="chatWho"></p><div class="rooms" id="rooms" role="tablist" aria-label="Rooms"></div>
+  chat: () => `<h1>${L('Chat', ZH.chat.title)}</h1><p class="lede" id="chatWho"></p><div class="rooms" id="rooms" role="tablist" aria-label="${esc(L('Rooms', ZH.ui.rooms))}"></div>
     <ol class="chat" id="chatLog" aria-live="polite"></ol>
     ${me ? `<form class="noteform chatform"><input maxlength="500" placeholder="${L('Say something to the room', ZH.chat.placeholder)}" autocomplete="off" aria-label="Your message"><button aria-label="Send"><svg width="15" height="15" viewBox="0 0 16 16" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button></form>` : signInFirst(L('to talk', ZH.chat.why))}`,
-  account: () =>
-    me
-      ? `<h1>${esc(me.username)}</h1><p class="lede">${L('Signed in. Your koi carries your name, and you can leave notes and talk in the chat.', ZH.account.signedIn)}</p><div class="links"><button class="link" data-act="signout">${L('Sign out', ZH.account.signOut)}</button></div>`
-      : `<h1>${signingUp ? L('Make an account', ZH.account.signUp) : L('Sign in', ZH.account.signIn)}</h1><p class="lede">${signingUp ? L('A username and a password; the recovery address is optional.', ZH.account.ledeUp) : L('The same account as on the old desktop.', ZH.account.lede)}</p>
+  account: () => {
+    const back =
+      accountFrom === 'notes' || accountFrom === 'chat'
+        ? `<button type="button" class="back" data-sheet="${accountFrom}">← ${esc(L(`Back to ${chapterName(accountFrom)}`, ZH.ui.backTo.replace('{c}', chapterName(accountFrom))))}</button>`
+        : '';
+    return me
+      ? `${back}<h1>${esc(me.username)}</h1><p class="lede">${L('Signed in. Your koi carries your name, and you can leave notes and talk in the chat.', ZH.account.signedIn)}</p><div class="links"><button class="link" data-act="signout">${L('Sign out', ZH.account.signOut)}</button></div>`
+      : `${back}<h1>${signingUp ? L('Make an account', ZH.account.signUp) : L('Sign in', ZH.account.signIn)}</h1><p class="lede">${signingUp ? L('A username and a password; the recovery address is optional.', ZH.account.ledeUp) : L('The same account as on <a href="/os">the old desktop</a>.', ZH.account.lede)}</p>
     <form class="acct" data-mode="${signingUp ? 'up' : 'in'}"><label>${L('Username', ZH.account.username)}<input name="u" autocomplete="username" required minlength="3" maxlength="20" pattern="[a-zA-Z0-9_]+"></label>
       <label>${L('Password', ZH.account.password)}<input name="p" type="password" autocomplete="${signingUp ? 'new-password' : 'current-password'}" required minlength="6"></label>
       ${signingUp ? `<label>${L('Recovery address', ZH.account.recovery)} <small>${L('(optional)', ZH.account.optional)}</small><input name="e" type="email" autocomplete="email"></label>` : ''}
       <p class="err" id="acctErr" role="alert"></p>
-      <div class="links"><button class="link main">${signingUp ? L('Make the account', ZH.account.make) : L('Sign in', ZH.account.signIn)}</button><button type="button" class="link" data-act="switch">${signingUp ? L('I have an account', ZH.account.have) : L('Make an account', ZH.account.makeOne)}</button></div></form>`
+      <div class="links"><button class="link main">${signingUp ? L('Make the account', ZH.account.make) : L('Sign in', ZH.account.signIn)}</button><button type="button" class="link" data-act="switch">${signingUp ? L('I have an account', ZH.account.have) : L('Make an account', ZH.account.makeOne)}</button></div></form>`;
+  }
 };
 const signInFirst = (why) =>
   accountsOpen
@@ -4561,20 +4651,30 @@ const CHAPTERS = {
 };
 // a chapter's name as it reads now; the album's is kept with the album's own words
 const chapterName = (id) => (id === 'seals' ? SEAL_WORDS[lang].title : L(CHAPTERS[id][1], ZH.chapters[id]));
-let lastFocus = null;
+let lastFocus = null,
+  openedByKey = false,
+  accountFrom = '';
 const sheetOpen = () => 'open' in $('#veil').dataset;
 let sheetId = '';
-function openSheet(id) {
-  sheetId = id;
+function openSheet(id, byKey = false) {
+  cancelShortcut();
+  const prevId = sheetId;
   const wasOpen = sheetOpen();
+  if (id === 'account') {
+    if (wasOpen && (prevId === 'notes' || prevId === 'chat')) accountFrom = prevId;
+    else if (!wasOpen) accountFrom = '';
+  } else accountFrom = '';
+  sheetId = id;
   if (!wasOpen) {
     lastFocus = document.activeElement;
+    openedByKey = Boolean(byKey || lastFocus?.matches?.(':focus-visible'));
     focusWas = focusGoal;
   }
-  const [no, name] = CHAPTERS[id];
+  const [no] = CHAPTERS[id],
+    title = chapterName(id);
   $('#sheet').innerHTML =
-    `<header class="head"><p class="eyebrow">${chapterName(id)}</p><nav class="chap" aria-label="Chapters">${ORDER.map((k) => `<button data-sheet="${k}" aria-label="${chapterName(k)}" ${CHAPTERS[k][0] === no ? 'aria-current="true"' : ''}>${+CHAPTERS[k][0]}</button>`).join('')}</nav><button class="x" aria-label="Close"><svg width="12" height="12" viewBox="0 0 12 12" stroke-width="1.6" stroke-linecap="round"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></header><div class="scroll" id="scroll">${SHEETS[id]()}</div>`;
-  $('#sheet').setAttribute('aria-label', name);
+    `<header class="head"><p class="eyebrow">${esc(title)}</p><nav class="chap" aria-label="${esc(L('Chapters', ZH.ui.chapters))}">${ORDER.map((k) => `<button data-sheet="${k}" aria-label="${esc(chapterName(k))}" ${CHAPTERS[k][0] === no ? 'aria-current="true"' : ''}>${+CHAPTERS[k][0]}</button>`).join('')}</nav><button class="x" aria-label="${esc(L('Close', ZH.ui.close))}"><svg width="12" height="12" viewBox="0 0 12 12" stroke-width="1.6" stroke-linecap="round"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></header><div class="scroll" id="scroll">${SHEETS[id]()}</div>`;
+  $('#sheet').setAttribute('aria-label', title);
   $('#veil').dataset.open = '';
   pond.dataset.chapter = 'side';
   $('#sheet').focus({ preventScroll: true });
@@ -4620,9 +4720,12 @@ let focusWas = null;
 function closeSheet() {
   if (!sheetOpen()) return;
   closeChat();
+  accountFrom = '';
   delete $('#veil').dataset.open;
   delete pond.dataset.chapter;
-  if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+  if (openedByKey && lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+  else if (document.activeElement && $('#sheet').contains(document.activeElement)) document.activeElement.blur();
+  openedByKey = false;
   if (focusWas !== null) {
     setFocus(focusWas);
     focusWas = null;
@@ -4641,10 +4744,26 @@ $('#veil').addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   if (e.target === $('#veil')) closeSheet();
 });
+$('#sheet').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const li = e.target.closest?.('.slots li[role="button"]');
+  if (!li) return;
+  e.preventDefault();
+  li.click();
+});
 $('#sheet').addEventListener('click', (e) => {
-  const wipe = e.target.closest('#albumClear');
+  const wipe = e.target.closest('#albumClear'),
+    mctl = e.target.closest('[data-music]');
   if (e.target.closest('.x')) closeSheet();
-  else if (e.target.closest('.vol[data-vol="own"] .seal-m') && signed(album) && !hasSeal(album, 'true')) signedNow();
+  else if (mctl) {
+    const m = music();
+    if (mctl.dataset.music === 'toggle') {
+      audio();
+      void toggleSong();
+    } else if (m.songs.length) {
+      playSong(m.index + (mctl.dataset.music === 'next' ? 1 : -1));
+    }
+  } else if (e.target.closest('.vol[data-vol="own"] .seal-m') && signed(album) && !hasSeal(album, 'true')) signedNow();
   else if (wipe) {
     // clearing the album asks once, in place: the words turn to a question, and only a second press within
     // a few seconds clears; left alone, the button reads as before
@@ -4761,7 +4880,11 @@ async function openChat() {
   const r = await people.rooms();
   const el = $('#rooms');
   if (!el) return;
-  el.innerHTML = r.map((x) => `<button role="tab" data-room="${esc(x.id)}" aria-selected="${x.id === chatRoom}">${esc(x.name)}</button>`).join('');
+  el.innerHTML = r
+    .map(
+      (x) => `<button role="tab" data-room="${esc(x.id)}" aria-selected="${x.id === chatRoom}">${esc(zhOn ? (ZH.chat.rooms[x.id] ?? x.name) : x.name)}</button>`
+    )
+    .join('');
   $('#chatWho').textContent = me
     ? L(`You're ${me.username}. Be kind; everyone here can read it.`, ZH.chat.you.replace('{u}', me.username))
     : L('Anyone can read along; members can talk.', ZH.chat.anyone);
@@ -4827,6 +4950,12 @@ function chatUnread(on) {
 // whether the gold koi has come in to meet the visitor (the opening is over)
 let arrived = false;
 $('#inkBtn').addEventListener('click', (e) => setInk(!inkOn, e.currentTarget));
+$('#waterBtn').addEventListener('click', (e) => {
+  if (look === 'water') return;
+  audio();
+  setLook('water', e.currentTarget);
+  plip('drop', 0.8);
+});
 $('#langBtn').addEventListener('click', (e) => {
   const seg = e.target.closest('[data-lang]');
   setLang(seg ? seg.dataset.lang : nextLang());
@@ -4834,7 +4963,7 @@ $('#langBtn').addEventListener('click', (e) => {
 function setClear(on) {
   pond.toggleAttribute('data-clear', on);
   $('#clear').setAttribute('aria-pressed', String(!on));
-  $('#clear').setAttribute('aria-label', on ? 'Show the glass' : 'Hide the glass');
+  $('#clear').setAttribute('aria-label', on ? L('Show the glass', ZH.ui.glassShow) : L('Hide the glass', ZH.ui.glassHide));
 }
 $('#clear').addEventListener('click', () => {
   setClear(!('clear' in pond.dataset));
@@ -4845,7 +4974,7 @@ function feedMiddle() {
   const x = W * rnd(0.42, 0.58),
     y = H * rnd(0.44, 0.56);
   audio();
-  if (iceAt(x, y) > 0.5) {
+  if (!NEW_WITHOUT[look]?.ice && iceAt(x, y) > 0.5) {
     crack(x, y);
     return;
   }
@@ -4853,29 +4982,86 @@ function feedMiddle() {
   drop(x, y, 3, -1.6);
   plip('drop');
 }
+function runShortcut(key) {
+  if (key === 'i') setInk(!inkOn);
+  else if (key === 'l') setLang(nextLang());
+  else if (key === 'g') setClear(!('clear' in pond.dataset));
+  else if (key === 'f') feedMiddle();
+  else if (key === 'm') {
+    audio();
+    setMuted(!muted);
+  }
+}
+let shortcutTimer = 0,
+  composedByKey = false;
+function cancelShortcut() {
+  clearTimeout(shortcutTimer);
+  shortcutTimer = 0;
+  if (gest.keyState.pending) gest.keyState = { ...gest.keyState, pending: null };
+}
+function dropTypedLetters(emit, trigger) {
+  if (!emit.length) return;
+  const x = ptr.x || W * (big ? 0.7 : 0.5),
+    y = ptr.y || H * 0.6;
+  for (const s of emit) {
+    const k = { ch: s.ch, at: s.at, x: x + rnd(-14, 14), y: y + rnd(-10, 10) };
+    gest.letters.push(k);
+    drop(k.x, k.y, 1.6, -0.5);
+  }
+  gest.typed = gest.keyState.keys.length;
+  audio();
+  plip('cue-ascii', 0.8);
+  invalidate();
+  if (trigger) toggleLook('ascii', [x, y]);
+}
+addEventListener('compositionstart', () => {
+  composedByKey = false;
+});
+addEventListener('compositionend', (e) => {
+  const typing = /INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '');
+  const usedKey = composedByKey;
+  composedByKey = false;
+  if (typing || sheetOpen() || usedKey || !e.data) return;
+  cancelShortcut();
+  const r = stepComposed(gest.keyState, e.data, performance.now() / 1000);
+  gest.keyState = r.state;
+  dropTypedLetters(r.emit, r.trigger);
+});
 addEventListener('keydown', (e) => {
   const typing = /INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '');
   // 1 to 4 open the chapters in order
-  if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && /^[1-4]$/.test(e.key)) {
+  if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing && /^[1-4]$/.test(e.key)) {
+    cancelShortcut();
     e.preventDefault();
-    openSheet(ORDER[+e.key - 1]);
+    openSheet(ORDER[+e.key - 1], true);
     return;
   }
   if (e.key === 'Escape') {
+    cancelShortcut();
     // esc closes whatever is on top
     if (sheetOpen()) closeSheet();
     else if (typing) document.activeElement.blur();
     return;
   }
   if (typing || e.metaKey || e.ctrlKey || e.altKey || sheetOpen()) return;
-  if (e.key === 'i' || e.key === 'I') setInk(!inkOn);
-  else if (e.key === 'l' || e.key === 'L') setLang(nextLang());
-  else if (e.key === 'g' || e.key === 'G') {
-    setClear(!('clear' in pond.dataset));
-  } else if (e.key === 'f' || e.key === 'F') feedMiddle();
-  else if (e.key === 'm' || e.key === 'M') {
-    audio();
-    setMuted(!muted);
+  if (e.isComposing || e.key === 'Process') composedByKey = true;
+  const now = performance.now() / 1000,
+    r = stepKey(gest.keyState, e, now);
+  gest.keyState = r.state;
+  if (r.delay) {
+    clearTimeout(shortcutTimer);
+    shortcutTimer = setTimeout(() => {
+      shortcutTimer = 0;
+      const done = flushShortcut(gest.keyState, performance.now() / 1000);
+      gest.keyState = done.state;
+      if (done.shortcut && !sheetOpen()) runShortcut(done.shortcut);
+    }, SHORTCUT_DELAY * 1000);
+    return;
+  }
+  if (r.emit.length) {
+    clearTimeout(shortcutTimer);
+    shortcutTimer = 0;
+    dropTypedLetters(r.emit, r.trigger);
   }
 });
 
@@ -5205,7 +5391,7 @@ function setMuted(on) {
   setMusicMuted(on);
   saveMuted(on);
   $('#snd').setAttribute('aria-pressed', String(!on));
-  $('#snd').setAttribute('aria-label', on ? 'Turn the sound on' : 'Turn the sound off');
+  $('#snd').setAttribute('aria-label', on ? L('Turn the sound on', ZH.ui.soundOn) : L('Turn the sound off', ZH.ui.soundOff));
   $('#sndWave').setAttribute('d', on ? 'M10.6 6l3.4 4M14 6l-3.4 4' : 'M11 5.6a3.4 3.4 0 0 1 0 4.8');
 }
 onMusic((m) => {
@@ -5770,6 +5956,8 @@ function sealsPic(all = true) {
   for (const i of all ? [0, 1, 2, 3] : [0]) {
     if (sealsPic.ready[i]) continue;
     const im = new Image();
+    // CSS mask-image fetches in CORS mode; matching crossOrigin avoids a second network request for each sheet.
+    im.crossOrigin = 'anonymous';
     sealsPic.ready[i] = new Promise((done) => {
       im.onload = () => {
         sealsPic.ims[i] = im;
@@ -6019,28 +6207,46 @@ document.addEventListener('click', (e) => {
   document.querySelectorAll('#sheet .slots li[data-show]').forEach((x) => delete x.dataset.show);
   if (!on) li.dataset.show = '';
 });
-// The end (seals.ts, WAY): with the two volumes of looks full, their seals pressed in the album in the
-// order it keeps them turn the pond into a rubbing of the carved stone: the relief, taken off on paper.
+// The end (seals.ts, WAY): with the two volumes of looks full and rubbing not yet found, pressing the
+// looks' seals in order (forward or reverse) turns the pond into a rubbing of the carved stone. Otherwise,
+// pressing any found look seal (or rubbing) closes the album and switches the pond directly to that look.
 let way = [];
 document.addEventListener('click', (e) => {
   const li = e.target.closest?.('#sheet .slots li[data-found][data-id]');
-  if (!li || !full(album, VOLS[0]) || !full(album, VOLS[1])) return;
-  way = walked(way, li.dataset.id);
-  // (a seal on the way answers the press; one off it does not)
-  if (way.length) {
-    li.dataset.step = '';
-    setTimeout(() => delete li.dataset.step, 450);
-    plip('stamp', 0.35);
+  if (!li) return;
+  const id = li.dataset.id,
+    bothFull = full(album, VOLS[0]) && full(album, VOLS[1]);
+  if (bothFull && !hasSeal(album, 'rubbing')) {
+    way = walked(way, id);
+    // (a seal on the way answers the press; one off it does not)
+    if (way.length) {
+      li.dataset.step = '';
+      setTimeout(() => delete li.dataset.step, 450);
+      plip('stamp', 0.35);
+    }
+    if (way.length < WAY.length) return;
+    way = [];
+    closeSheet();
+    if (look === 'relief') pond.setAttribute('data-rub', '');
+    else {
+      rubNext = true;
+      setLook('relief', [W / 2, H / 2]);
+    }
+    reached('rubbing');
+    return;
   }
-  if (way.length < WAY.length) return;
-  way = [];
-  closeSheet();
-  if (look === 'relief') pond.setAttribute('data-rub', '');
-  else {
-    rubNext = true;
-    setLook('relief', [W / 2, H / 2]);
+  if (id === 'rubbing') {
+    closeSheet();
+    if (look === 'relief') pond.setAttribute('data-rub', '');
+    else {
+      rubNext = true;
+      setLook('relief', [W / 2, H / 2]);
+    }
+  } else if (WAY.includes(id)) {
+    closeSheet();
+    if (id === 'relief') pond.removeAttribute('data-rub');
+    setLook(id, [W / 2, H / 2]);
   }
-  reached('rubbing');
 });
 // The signature (decision 0028): once every look is found, the gesture that found a look, made again in
 // that look, lays one stroke of 真 where the look would be signed, in its own hand. Each painted look's
@@ -6185,10 +6391,18 @@ function fadedNow() {
 // it is counted first, once (asked again on a later visit if it couldn't be done). The count is read from
 // the database, so only once the pond has settled, as everything from there is.
 let age = 0,
-  ageSet = '';
-async function ageNow() {
-  if (nameless(album) && load('pond-ended') !== '1' && (await people.reachEnding())) save('pond-ended', '1');
-  age = aged(await people.endings());
+  ageSet = '',
+  agePending = null;
+function ageNow() {
+  if (!accountsOpen) return Promise.resolve();
+  return (agePending ??= (async () => {
+    try {
+      if (nameless(album) && load('pond-ended') !== '1' && (await people.reachEnding())) save('pond-ended', '1');
+      age = aged(await people.endings());
+    } finally {
+      agePending = null;
+    }
+  })());
 }
 function showAge() {
   // (below a fiftieth it could not be seen, and a filter is not free)
@@ -6198,6 +6412,7 @@ function showAge() {
 // one quiet line on the water, by the visitor's koi, for a few seconds
 function whisper(text) {
   const el = $('#whisper');
+  delete el.dataset.kind;
   el.textContent = text;
   const half = Math.min(W - 40, el.offsetWidth) / 2;
   el.style.left = `${Math.round(clamp(you.x, 20 + half, W - 20 - half))}px`;
@@ -6302,6 +6517,7 @@ function hint() {
     toc = $('#toc').getBoundingClientRect(),
     pr = pond.getBoundingClientRect(),
     wide = toc.width && toc.right - pr.left < W * 0.8;
+  el.dataset.kind = 'hint';
   el.textContent = SEAL_WORDS[lang].line;
   // beside the title on a wide pond, under it on a narrow one; near the visitor's koi where that is open water
   const half = Math.min(W - 40, el.offsetWidth) / 2,
@@ -6531,7 +6747,7 @@ pond.addEventListener('pointerdown', (e) => {
       q.vy += ((q.y - y) / (d || 1)) * 90;
     }
   }
-  if (iceAt(x, y) > 0.5) {
+  if (!NEW_WITHOUT[look]?.ice && iceAt(x, y) > 0.5) {
     crack(x, y);
     return;
   }
@@ -6578,7 +6794,7 @@ const gest = {
   len: 0,
   glint: 0,
   near: false,
-  keys: [],
+  keyState: emptyKeyState(),
   letters: [],
   typed: 0,
   carry: null,
@@ -6628,10 +6844,7 @@ const toggleLook = (name, at) => {
 };
 const glintAt = () => [W * (big ? 0.6 : 0.74), H * (big ? 0.1 : 0.12)];
 const HOLD = 1.2,
-  HOLD_PX = 12,
-  KEYS_TO_TYPE = 5,
-  KEYS_WITHIN = 3,
-  SHORTCUT = /^[iglfm]$/i;
+  HOLD_PX = 12;
 {
   pond.addEventListener('pointerdown', (e) => {
     if (e.target.closest(DRY) || e.button > 0) return;
@@ -6752,26 +6965,6 @@ const HOLD = 1.2,
   // a long press is ours on the water, not the browser's menu
   pond.addEventListener('contextmenu', (e) => {
     if (!e.target.closest(DRY)) e.preventDefault();
-  });
-  addEventListener('keydown', (e) => {
-    const typing = /INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '');
-    if (typing || e.metaKey || e.ctrlKey || e.altKey || sheetOpen() || !/^[a-z]$/i.test(e.key) || SHORTCUT.test(e.key)) return;
-    const now = performance.now() / 1000;
-    // each letter floats onto the water where the pointer is, and ripples away
-    const x = ptr.x || W * (big ? 0.7 : 0.5),
-      y = ptr.y || H * 0.6,
-      k = { ch: e.key, at: now, x: x + rnd(-14, 14), y: y + rnd(-10, 10) };
-    gest.keys = gest.keys.filter((q) => now - q.at < KEYS_WITHIN);
-    gest.keys.push(k);
-    gest.typed = gest.keys.length;
-    gest.letters.push(k);
-    drop(k.x, k.y, 1.6, -0.5);
-    audio();
-    plip('cue-ascii', 0.8);
-    if (gest.keys.length >= KEYS_TO_TYPE) {
-      gest.keys = [];
-      toggleLook('ascii', [x, y]);
-    }
   });
 }
 // how straight the stroke so far is: its chord, if every point keeps close to it
@@ -7296,7 +7489,7 @@ function tick1(raw) {
   gl.bindTexture(gl.TEXTURE_2D, texSnap);
   gl.uniform1i(U.uSnap, 11);
   gl.uniform1f(U.uSnapOn, snapOn ? 1 : 0);
-  gl.uniform1f(U.uGlint, (1 + gest.glint) * fx.glint);
+  gl.uniform1f(U.uGlint, (1 + gest.glint) * Math.max(0.45, fx.glint));
   gl.uniform3f(U.uDragon, dragon.x, dragon.y, dragon.lit);
   for (let i = 0; i < 10; i++) {
     const b = blots[i];
@@ -7657,7 +7850,9 @@ function start() {
   alignSeg();
   document.fonts?.ready.then(alignSeg);
   if (lang === 'ja') loadType();
+  document.documentElement.lang = lang;
   if (zhOn) speak();
+  else syncUiLabels();
   setPhase('auto');
   showTerm();
   tick();

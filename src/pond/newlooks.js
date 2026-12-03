@@ -32,7 +32,13 @@ export const NEW_SHADE = { monet: 0.5, qinghua: 0, dunhuang: 0, stars: 0, relief
  * nothing flying over it, and neither it nor glaze, a painted wall or carved stone has fireflies (`bugs`).
  * (What flies over those three is their own: a cobalt dragonfly, a crane, a bee and a swallow, in LOOK_ART.)
  */
-export const NEW_WITHOUT = { stars: { flies: true, bugs: true }, qinghua: { bugs: true }, dunhuang: { bugs: true }, relief: { bugs: true } };
+export const NEW_WITHOUT = {
+  monet: { ice: true },
+  stars: { flies: true, bugs: true, ice: true },
+  qinghua: { bugs: true, ice: true },
+  dunhuang: { bugs: true, ice: true },
+  relief: { bugs: true, ice: true }
+};
 
 /**
  * Each look's own pictures of what the pond shows in every look (public/pond/<look>/), asked for the first
@@ -477,8 +483,8 @@ vec3 lookMonet(){
     float t=bl.z, R=14.+46.*sqrt(t)*(1.-exp(-t*1.4)), d=length(P-bl.xy)+(noise(P*.09+bl.x)-.5)*16.+(noise(P*.4)-.5)*5.;
     vec3 paint=mix(vec3(.96,.88,.66),vec3(.93,.62,.70),step(.5,fract(bl.x*.37)));
     col=mix(col,mix(paint,col,smoothstep(0.,6.,t)*.75),(1.-smoothstep(R*.55,R,d))*exp(-t*.14)); }
-  // winter: the ice in white and the palest blue, laid on thick
-  col=mix(col,mix(vec3(.88,.91,.95),vec3(.74,.81,.92),noise(P*.02)),gIce*.78);
+  // winter: a cool winter gallery light over the painting, without boxy ice covering the lilies
+  if(uIce>0.) col=mix(col,col*vec3(.90,.94,1.04),uIce*.28);
   col*=.97+.03*sin(P.x*2.6)*sin(P.y*2.6);
   col=mix(col,col*vec3(.60,.65,.78),gCalm*.68);
   return col;
@@ -535,9 +541,6 @@ vec3 lookQinghua(){
   vec2 gd=P-uPtr+gG*24., gq=gd/vec2(46.,36.); gq*=1.+.22*dot(gq,gq);
   float win=(1.-smoothstep(.62,1.,max(abs(gq.x),abs(gq.y))))*smoothstep(.03,.12,abs(gq.x))*smoothstep(.04,.14,abs(gq.y));
   c=mix(c,vec3(1.),clamp(exp(-dot(gd,gd)/135000.)*.12+win*(.35+.6*smoothstep(.9,-1.,gq.y+gq.x*.5)),0.,1.));
-  // winter: the ice is the glaze itself, whiter and more crazed; its cracks in the blue
-  if(gIce>0.){ c=mix(c,vec3(.97,.98,.99),gIce*.55); c=mix(c,vec3(.5,.52,.56),seams(P/9.)*.12*gIce); c=mix(c,deep,clamp(gHit.x,0.,1.)*.8);
-    c=mix(c,wash,step(.9,hash1(floor(P/12.)))*uSnow*gIce*.5*(1.-smoothstep(.2,.4,length(fract(P/12.)-.5)))); }
   return c;
 }
 // 敦煌: plaster the colour of the earth, flaked and old; the water in banded ribbons of mineral blue and
@@ -582,8 +585,6 @@ vec3 lookDunhuang(){
   // age: fine cracks, and the soot of lamps towards the edges
   c=mix(c,line,seams(P/150.+noise(P*.004)*1.5)*.13*smoothstep(.3,.6,noise(P*.006+9.))); float soot=smoothstep(.5,0.,uv.y)*.34*(.6+.6*fbm(P*vec2(.004,.012)+5.))+pow(clamp(length((uv-.5)*vec2(1.,1.08))*1.42,0.,1.),3.5)*.62;
   c*=1.-soot*(1.-gCalm*.6); c=mix(c,c*vec3(1.,.86,.66),.22); c*=.94+.12*noise(P*1.3);
-  // winter: frost on the wall, white and dry
-  if(gIce>0.){ c=mix(c,bai,gIce*.5*(.6+.4*noise(P*.4))); c=mix(c,line,clamp(gHit.x,0.,1.)*.7); c=mix(c,vec3(1.),step(.93,hash1(floor(P/7.)))*uSnow*gIce*.5); }
   return c;
 }
 // 星图: the night sky in the water. The koi are drawn as constellations (engine.js draws them so in this
@@ -630,9 +631,6 @@ vec3 lookStars(){
     if(tt<1.1){ vec2 h=hash2(vec2(n,7.)), dir=normalize(vec2(h.x<.5?1.:-1.,.5+.35*h.y)), hp=vec2(uCss.x*(.35+.55*h.x),uCss.y*(.04+.3*h.y))+dir*uCss.x*.3*tt/1.1;
       float al=dot(P-hp,dir), pr=length(P-hp-dir*al), len=uCss.x*.1;
       c+=vec3(.85,.92,1.)*(exp(-pr*pr/1.1)*(1.+al/len)*step(-len,al)*step(al,0.)+star4(P-hp,1.6)*.6)*sin(tt/1.1*3.1416)*(1.-gCalm)*smoothstep(3.,4.,uLookT); } }
-  // winter: a thin veil of light across the sky where the ice lies, its cracks as faint lines
-  if(gIce>0.){ c+=vec3(.05,.14,.16)*gIce*(.5+.5*fbm(P*.01+uTime*.02)); c+=vec3(.5,.7,.9)*gHit.x*.6;
-    c+=vec3(.8,.9,1.)*step(.997-.002*uSnow,hash1(floor((P+vec2(0.,uTime*14.))/4.)))*uSnow*gIce*.6; }
   c=mix(c,vec3(.01,.014,.04),gCalm*.4);
   return c;
 }
@@ -673,7 +671,6 @@ vec3 lookRelief(){
     float t=b.z, d=length(P-b.xy)+(noise(P*.35+b.x)-.5)*5., R=7.+5.*fract(b.x*.37), chip=(1.-smoothstep(R*.35,R,d))*exp(-t*.05);
     h-=chip*2.6; bare=max(bare,chip);
     float ring=R+60.*(1.-exp(-t*1.6)); dust+=step(.8,hash1(floor(P/2.5)+floor(b.y)))*(1.-smoothstep(0.,22.,abs(d-ring)))*exp(-t*1.4); }
-  if(gIce>0.) h-=clamp(gHit.x,0.,1.)*1.6;
   // the light: from the left in the morning, overhead at noon, from the right towards evening, always low;
   // by night a lamp held low at one side
   float dayT=clamp((uDay-.25)/.5,0.,1.), night=step(uDay,.25)+step(.75,uDay);
@@ -702,8 +699,6 @@ vec3 lookRelief(){
   c*=mix(1.,clamp(lit,.42,1.65),.9)*(1.-shade*.34);
   c*=mix(vec3(1.),vec3(1.,.92,.78)*.88,night)*lamp;
   c+=vec3(.9,.88,.82)*dust*.5;
-  // winter: frost on the stone, white in the cuts
-  if(gIce>0.){ c=mix(c,vec3(.95,.96,.97),gIce*.4*(.6+.4*noise(P*.5))); c=mix(c,vec3(1.),step(.9,hash1(floor(P/7.)))*(1.-smoothstep(.9,2.,length(fract(P/7.)*7.-3.5-(hash2(floor(P/7.))-.5)*3.)))*uSnow*gIce*.7); }
   return c;
 }
 vec3 lookNew(int s){

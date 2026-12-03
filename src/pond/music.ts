@@ -22,9 +22,11 @@ export interface MusicState {
   playing: boolean;
   /** False until the library has been read. */
   ready: boolean;
+  /** True when the YouTube player could not be loaded (offline or blocked). */
+  unavailable: boolean;
 }
 
-const state: MusicState = { songs: [], index: 0, playing: false, ready: false };
+const state: MusicState = { songs: [], index: 0, playing: false, ready: false, unavailable: false };
 const listeners = new Set<(s: MusicState) => void>();
 const tell = () => {
   for (const fn of listeners) fn(state);
@@ -70,13 +72,24 @@ export function loadSongs(): Promise<void> {
     // simplified (the library itself is untouched), and `original` keeps them as written, for search.
     const { Converter } = await import('opencc-js/t2cn');
     const toCn = Converter({ from: 'tw', to: 'cn' });
+    // Album tracks inherit their album's high-res square cover when they carry none of their own.
+    const albumCovers = new Map((library.albums ?? []).map((a) => [a.title, a.cover]));
     // the pond plays only Sakamoto (POND_MUSIC): its chosen songs first, in order, then the rest of his
-    const his = [...POND_MUSIC.extra, ...library.songs.filter((s) => POND_MUSIC.artist.test(s.artist))].filter(
+    const his: Song[] = [...POND_MUSIC.extra, ...library.songs.filter((s) => POND_MUSIC.artist.test(s.artist))].filter(
       (s, i, all) => all.findIndex((t) => t.id === s.id) === i
     );
     const at = (s: Song) => (POND_MUSIC.first.includes(s.id) ? POND_MUSIC.first.indexOf(s.id) : POND_MUSIC.first.length);
     his.sort((a, b) => at(a) - at(b));
-    state.songs = his.map((s) => ({ ...s, title: toCn(s.title), artist: toCn(s.artist), original: `${s.title} ${s.artist}` }));
+    state.songs = his.map((s) => {
+      const cover = s.cover ?? (s.album ? albumCovers.get(s.album) : undefined);
+      return {
+        ...s,
+        ...(cover ? { cover } : {}),
+        title: toCn(s.title),
+        artist: toCn(s.artist),
+        original: `${s.title} ${s.artist}`
+      };
+    });
     state.ready = true;
     tell();
   })();
@@ -87,17 +100,27 @@ let api: Promise<YTNamespace> | null = null;
 function loadYouTube(): Promise<YTNamespace> {
   api ??= new Promise((resolve, reject) => {
     if (window.YT?.Player) return resolve(window.YT);
+    let settled = false;
+    const fail = (msg: string) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      api = null;
+      reject(new Error(msg));
+    };
+    const timer = setTimeout(() => fail('YouTube timed out'), 8000);
     const previous = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
       previous?.();
-      if (window.YT) resolve(window.YT);
+      if (!settled && window.YT) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(window.YT);
+      }
     };
     const script = document.createElement('script');
     script.src = 'https://www.youtube.com/iframe_api';
-    script.onerror = () => {
-      api = null;
-      reject(new Error('YouTube is unreachable'));
-    };
+    script.onerror = () => fail('YouTube is unreachable');
     document.head.append(script);
   });
   return api;
@@ -122,38 +145,43 @@ function frame(): HTMLElement {
 }
 
 function makePlayer(): Promise<YTPlayer> {
-  ready ??= loadYouTube().then(
-    (YT) =>
-      new Promise<YTPlayer>((resolve) => {
-        const mount = document.createElement('div');
-        frame().append(mount);
-        loaded = state.songs[state.index].id;
-        const p = new YT.Player(mount, {
-          width: '100%',
-          height: '100%',
-          videoId: loaded,
-          playerVars: { playsinline: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, origin: window.location.origin },
-          events: {
-            onReady: () => {
-              player = p;
-              if (muted) p.mute();
-              else p.unMute();
-              resolve(p);
-            },
-            onStateChange: ({ data }) => {
-              // Played or paused from outside the pond, e.g. the browser's media keys.
-              if (data === PLAYING && !state.playing) set({ playing: true });
-              if (data === PAUSED && state.playing) set({ playing: false });
-              if (data === ENDED) play((state.index + 1) % state.songs.length);
-            },
-            onError: () => {
-              // A video taken down or not embeddable: the next song, rather than silence.
-              if (state.playing) play((state.index + 1) % state.songs.length);
+  ready ??= loadYouTube()
+    .then(
+      (YT) =>
+        new Promise<YTPlayer>((resolve) => {
+          const mount = document.createElement('div');
+          frame().append(mount);
+          loaded = state.songs[state.index].id;
+          const p = new YT.Player(mount, {
+            width: '100%',
+            height: '100%',
+            videoId: loaded,
+            playerVars: { playsinline: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, origin: window.location.origin },
+            events: {
+              onReady: () => {
+                player = p;
+                if (muted) p.mute();
+                else p.unMute();
+                resolve(p);
+              },
+              onStateChange: ({ data }) => {
+                // Played or paused from outside the pond, e.g. the browser's media keys.
+                if (data === PLAYING && !state.playing) set({ playing: true });
+                if (data === PAUSED && state.playing) set({ playing: false });
+                if (data === ENDED) play((state.index + 1) % state.songs.length);
+              },
+              onError: () => {
+                // A video taken down or not embeddable: the next song, rather than silence.
+                if (state.playing) play((state.index + 1) % state.songs.length);
+              }
             }
-          }
-        });
-      })
-  );
+          });
+        })
+    )
+    .catch((err) => {
+      ready = null;
+      throw err;
+    });
   return ready;
 }
 
@@ -166,7 +194,7 @@ function set(next: Partial<MusicState>) {
 export async function play(index = state.index) {
   await loadSongs();
   if (!state.songs.length) return;
-  set({ index: ((index % state.songs.length) + state.songs.length) % state.songs.length, playing: true });
+  set({ index: ((index % state.songs.length) + state.songs.length) % state.songs.length, playing: true, unavailable: false });
   try {
     const p = await makePlayer();
     const id = state.songs[state.index].id;
@@ -176,7 +204,7 @@ export async function play(index = state.index) {
     } else p.playVideo();
   } catch (error) {
     report(error, 'pond music');
-    set({ playing: false });
+    set({ playing: false, unavailable: true });
   }
 }
 

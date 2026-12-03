@@ -338,3 +338,111 @@ export function tapsLook(taps: Tap[]): 'stars' | 'monet' | 'ascii' | null {
   }
   return null;
 }
+
+/** Single-key pond shortcuts that can also appear inside typed words ("hello", "good", "fish", "morning"). */
+export const SHORTCUT_KEYS = /^[iglfm]$/i;
+export const KEYS_TO_TYPE = 5;
+/** Seconds within which typed letters count together toward ASCII. */
+export const KEYS_WITHIN = 3;
+/** Seconds a standalone shortcut key waits in case another letter follows as part of a word. */
+export const SHORTCUT_DELAY = 0.28;
+
+export interface KeyInput {
+  key: string;
+  code?: string;
+  isComposing?: boolean;
+  repeat?: boolean;
+  metaKey?: boolean;
+  ctrlKey?: boolean;
+  altKey?: boolean;
+}
+export interface KeyStroke {
+  ch: string;
+  at: number;
+}
+export interface KeyState {
+  keys: KeyStroke[];
+  pending: KeyStroke | null;
+}
+export interface KeyResult {
+  state: KeyState;
+  /** Letters to drop onto the water as visual/audio cues. */
+  emit: KeyStroke[];
+  /** True when the burst reached KEYS_TO_TYPE and should open ASCII. */
+  trigger: boolean;
+  /** True when a standalone shortcut key was held back to wait SHORTCUT_DELAY. */
+  delay: boolean;
+}
+
+export const emptyKeyState = (): KeyState => ({ keys: [], pending: null });
+
+const SINGLE_LETTER = /^\p{L}$/u;
+
+/**
+ * Extracts a letter from a keydown event, supporting CJK IMEs where `e.key` is `'Process'` or
+ * `e.isComposing` is true (mapped from `KeyA`..`KeyZ`) as well as direct Latin and Unicode letters.
+ */
+export function typedLetter(e: KeyInput): { ch: string; composing: boolean } | null {
+  if (e.metaKey || e.ctrlKey || e.altKey) return null;
+  const composing = Boolean(e.isComposing) || e.key === 'Process';
+  if (composing && e.code && /^Key[A-Z]$/.test(e.code)) return { ch: e.code.slice(3).toLowerCase(), composing: true };
+  if (typeof e.key === 'string' && SINGLE_LETTER.test(e.key)) return { ch: e.key, composing };
+  return null;
+}
+
+/**
+ * Advances the typed-letter buffer for ASCII while disambiguating standalone single-key shortcuts
+ * (`i`, `l`, `g`, `f`, `m`). A shortcut key pressed while already typing a word counts as a letter
+ * immediately; pressed alone, it waits `SHORTCUT_DELAY` and turns into a letter if another arrives.
+ */
+export function stepKey(prev: KeyState, input: KeyInput, now: number): KeyResult {
+  const fresh = prev.keys.filter((q) => now - q.at < KEYS_WITHIN);
+  if (input.repeat) return { state: { keys: fresh, pending: prev.pending }, emit: [], trigger: false, delay: false };
+  const letter = typedLetter(input);
+  if (!letter) return { state: { keys: fresh, pending: prev.pending }, emit: [], trigger: false, delay: false };
+
+  const emit: KeyStroke[] = [];
+  const next = [...fresh];
+  if (prev.pending) {
+    // Another letter arrived before the shortcut delay elapsed: treat both as part of a word.
+    next.push(prev.pending);
+    emit.push(prev.pending);
+  } else if (!letter.composing && next.length === 0 && SHORTCUT_KEYS.test(letter.ch)) {
+    return { state: { keys: [], pending: { ch: letter.ch, at: now } }, emit: [], trigger: false, delay: true };
+  }
+
+  const stroke: KeyStroke = { ch: letter.ch, at: now };
+  next.push(stroke);
+  emit.push(stroke);
+  if (next.length >= KEYS_TO_TYPE) return { state: { keys: [], pending: null }, emit, trigger: true, delay: false };
+  return { state: { keys: next, pending: null }, emit, trigger: false, delay: false };
+}
+
+/** Fires the pending standalone shortcut once `SHORTCUT_DELAY` has passed with no follow-up letter. */
+export function flushShortcut(prev: KeyState, now: number): { state: KeyState; shortcut: string | null } {
+  if (!prev.pending || now - prev.pending.at < SHORTCUT_DELAY - 0.001) return { state: prev, shortcut: null };
+  return { state: { keys: prev.keys.filter((q) => now - q.at < KEYS_WITHIN), pending: null }, shortcut: prev.pending.ch.toLowerCase() };
+}
+
+/** Feeds composed text from `compositionend` (for IMEs that commit characters without KeyA..KeyZ keydowns). */
+export function stepComposed(prev: KeyState, text: string, now: number): KeyResult {
+  let state: KeyState = { keys: prev.keys.filter((q) => now - q.at < KEYS_WITHIN), pending: null };
+  const emit: KeyStroke[] = [];
+  let trigger = false;
+  if (prev.pending) {
+    state.keys.push(prev.pending);
+    emit.push(prev.pending);
+  }
+  for (const ch of [...text]) {
+    if (!SINGLE_LETTER.test(ch)) continue;
+    const stroke: KeyStroke = { ch, at: now };
+    state.keys.push(stroke);
+    emit.push(stroke);
+    if (state.keys.length >= KEYS_TO_TYPE) {
+      state = { keys: [], pending: null };
+      trigger = true;
+      break;
+    }
+  }
+  return { state, emit, trigger, delay: false };
+}

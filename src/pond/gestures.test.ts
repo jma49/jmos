@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { thrown, type Pt, type Tap, loop, rub, straight, strokeLifted, strokeMoving, tapsLook, zigzag, sCurve } from './gestures';
+import {
+  emptyKeyState,
+  flushShortcut,
+  loop,
+  type Pt,
+  rub,
+  sCurve,
+  SHORTCUT_DELAY,
+  stepComposed,
+  stepKey,
+  straight,
+  strokeLifted,
+  strokeMoving,
+  type Tap,
+  tapsLook,
+  thrown,
+  typedLetter,
+  zigzag
+} from './gestures';
 
 const W = 1280,
   H = 800;
@@ -341,5 +359,85 @@ describe("an S, which calls the koi's circle in ink", () => {
       ])
     ).toBe(false);
     expect(sCurve(ess(600, 400, 14))).toBe(false);
+  });
+});
+
+describe('typing words for ASCII alongside single-key shortcuts and IME input', () => {
+  const typeWord = (word: string, start = 10, gap = 0.08) => {
+    let state = emptyKeyState();
+    const emitted: string[] = [];
+    let triggered = false;
+    let t = start;
+    for (const ch of word) {
+      const r = stepKey(state, { key: ch, code: `Key${ch.toUpperCase()}` }, t);
+      state = r.state;
+      emitted.push(...r.emit.map((q) => q.ch));
+      if (r.trigger) triggered = true;
+      t += gap;
+    }
+    return { state, emitted, triggered, end: t };
+  };
+
+  it('lets words containing i, l, g, f, m trigger ASCII without firing shortcuts', () => {
+    for (const word of ['hello', 'goods', 'fishy', 'morning', 'hikoi']) {
+      const res = typeWord(word);
+      expect(res.triggered, word).toBe(true);
+      expect(res.state.pending, word).toBeNull();
+      expect(res.emitted.join(''), word).toBe(word);
+    }
+  });
+
+  it('fires standalone i, l, g, f, m shortcuts once the brief delay passes', () => {
+    for (const ch of ['i', 'l', 'g', 'f', 'm', 'I', 'L']) {
+      const r = stepKey(emptyKeyState(), { key: ch }, 10);
+      expect(r.delay).toBe(true);
+      expect(r.emit).toEqual([]);
+      expect(r.trigger).toBe(false);
+      // before the delay expires, nothing fires yet
+      expect(flushShortcut(r.state, 10 + SHORTCUT_DELAY * 0.5).shortcut).toBeNull();
+      // after the delay, the shortcut fires cleanly
+      const done = flushShortcut(r.state, 10 + SHORTCUT_DELAY);
+      expect(done.shortcut).toBe(ch.toLowerCase());
+      expect(done.state.pending).toBeNull();
+    }
+  });
+
+  it('ignores repeated keydown events on a held shortcut key', () => {
+    const first = stepKey(emptyKeyState(), { key: 'm' }, 10);
+    const held = stepKey(first.state, { key: 'm', repeat: true }, 10.1);
+    expect(held.emit).toEqual([]);
+    expect(held.state.pending?.ch).toBe('m');
+    expect(flushShortcut(held.state, 10 + SHORTCUT_DELAY).shortcut).toBe('m');
+  });
+
+  it('treats a shortcut key as standalone again after the 3 s typing window expires', () => {
+    const partial = typeWord('good', 10, 0.08);
+    expect(partial.triggered).toBe(false);
+    const later = stepKey(partial.state, { key: 'm' }, 14);
+    expect(later.delay).toBe(true);
+    expect(flushShortcut(later.state, 14 + SHORTCUT_DELAY).shortcut).toBe('m');
+  });
+
+  it('maps CJK IME Process/isComposing keystrokes via e.code and never fires shortcuts', () => {
+    expect(typedLetter({ key: 'Process', code: 'KeyM', isComposing: true })).toEqual({ ch: 'm', composing: true });
+    let state = emptyKeyState();
+    let triggered = false;
+    const codes = ['KeyM', 'KeyI', 'KeyL', 'KeyG', 'KeyF'];
+    codes.forEach((code, idx) => {
+      const r = stepKey(state, { key: 'Process', code, isComposing: true }, 10 + idx * 0.12);
+      expect(r.delay).toBe(false);
+      state = r.state;
+      if (r.trigger) triggered = true;
+    });
+    expect(triggered).toBe(true);
+  });
+
+  it('accepts composed CJK text via stepComposed and direct Unicode letters', () => {
+    expect(typedLetter({ key: '你' })).toEqual({ ch: '你', composing: false });
+    expect(typedLetter({ key: 'あ' })).toEqual({ ch: 'あ', composing: false });
+    expect(typedLetter({ key: 'Enter' })).toBeNull();
+    const res = stepComposed(emptyKeyState(), '你好世界呀', 10);
+    expect(res.trigger).toBe(true);
+    expect(res.emit.map((q) => q.ch)).toEqual(['你', '好', '世', '界', '呀']);
   });
 });
