@@ -1,6 +1,6 @@
 // What the pond says that the rest of the site doesn't: its words in
 // Chinese and Japanese, and what it plays. The paragraphs may
-// hold <i>; they are the owner's text, never a visitor's.
+// hold <i> and <a href="/os">; they are the owner's text, never a visitor's.
 
 /**
  * The pond in Chinese, chosen with 中 apart from the look: the same words in plain, natural Chinese, set in the brush.
@@ -19,15 +19,38 @@ export const ZH = {
   say: '你是那条带红点的白色锦鲤。点一下水面，可以喂其他的鱼。',
   faces: '找找池塘别的样子',
   talk: '聊天',
+  you: '你',
+  visitor: '访客',
   firstLine: '留下第一句话',
   clock: { yours: '你的时间' },
+  gauge: { label: '对焦深度', surface: '水面', koi: '锦鲤', bed: '池底' },
+  ui: {
+    close: '关闭',
+    play: '播放音乐',
+    pause: '暂停音乐',
+    prev: '上一首',
+    next: '下一首',
+    soundOff: '关闭声音',
+    soundOn: '打开声音',
+    glassHide: '隐藏玻璃',
+    glassShow: '显示玻璃',
+    backWater: '回到水面',
+    chapters: '章节',
+    rooms: '聊天室',
+    backTo: '返回{c}'
+  },
   chapters: {
     music: '音乐',
     notes: '留言',
     chat: '聊天',
     account: '账号'
   } as Record<string, string>,
-  music: { title: '在听', lede: '坂本龙一，多是钢琴，安静的时候我就放这些。池塘的声音开关也管着它。', empty: '歌单正在来的路上。' },
+  music: {
+    title: '在听',
+    lede: '坂本龙一，多是钢琴，安静的时候我就放这些（其余的歌在<a href="/os">旧桌面</a>）。池塘的声音开关也管着它。',
+    empty: '歌单正在来的路上。',
+    unavailable: '暂时连不上 YouTube，音乐没法播放。'
+  },
   notes: {
     title: '纸船',
     lede: '这是留言簿。留一句话，每天几条，它会变成纸船漂过池塘，路过的人都能看到。',
@@ -41,12 +64,13 @@ export const ZH = {
     empty: '这里还没人说话。',
     anyone: '谁都可以看，登录后可以发言。',
     you: '你是 {u}。友善一点，大家都看得到。',
-    why: '后就能发言'
+    why: '后就能发言',
+    rooms: { lobby: '大厅', music: '音乐', dev: '开发', photography: '摄影' } as Record<string, string>
   },
   account: {
     signIn: '登录',
     signUp: '注册',
-    lede: '和旧桌面是同一个账号。',
+    lede: '和<a href="/os">旧桌面</a>是同一个账号。',
     ledeUp: '用户名和密码就够了，找回邮箱可以不填。',
     signedIn: '已登录。你的锦鲤会带着你的名字，可以留言和聊天。',
     signOut: '退出登录',
@@ -77,8 +101,26 @@ export const JA: typeof ZH = {
   say: 'あなたは赤い斑点のある白い鯉です。水面に触れると、ほかの鯉に餌をあげられます。',
   faces: '池のほかの姿を探す',
   talk: 'チャット',
+  you: 'あなた',
+  visitor: 'お客さん',
   firstLine: '最初のひとことを',
   clock: { yours: 'あなたの時間' },
+  gauge: { label: 'ピントの深さ', surface: '水面', koi: '鯉', bed: '池底' },
+  ui: {
+    close: '閉じる',
+    play: '音楽を再生',
+    pause: '音楽を一時停止',
+    prev: '前の曲',
+    next: '次の曲',
+    soundOff: '音を消す',
+    soundOn: '音を戻す',
+    glassHide: 'ガラスを隠す',
+    glassShow: 'ガラスを表示',
+    backWater: '水面に帰る',
+    chapters: '章',
+    rooms: 'ルーム',
+    backTo: '{c}に戻る'
+  },
   chapters: {
     music: '音楽',
     notes: '伝言',
@@ -87,8 +129,9 @@ export const JA: typeof ZH = {
   },
   music: {
     title: 'いま聴いている曲',
-    lede: 'くり返し聴いている曲です。前のデスクトップと同じプレイリストで、池の音のスイッチでまとめて消せます。',
-    empty: 'プレイリストを読み込んでいます。'
+    lede: 'くり返し聴いている曲です。<a href="/os">前のデスクトップ</a>と同じプレイリストで、池の音のスイッチでまとめて消せます。',
+    empty: 'プレイリストを読み込んでいます。',
+    unavailable: 'YouTube に接続できないため、いま音楽を再生できません。'
   },
   notes: {
     title: '紙の舟',
@@ -103,12 +146,13 @@ export const JA: typeof ZH = {
     empty: 'まだ誰も話していません。',
     anyone: '誰でも読めます。話すにはサインインしてください。',
     you: 'あなたは {u} です。みんなに見えるので、やさしい言葉で。',
-    why: 'すると話せます'
+    why: 'すると話せます',
+    rooms: { lobby: 'ロビー', music: '音楽', dev: '開発', photography: '写真' }
   },
   account: {
     signIn: 'サインイン',
     signUp: '新規登録',
-    lede: '前のデスクトップと同じアカウントです。',
+    lede: '<a href="/os">前のデスクトップ</a>と同じアカウントです。',
     ledeUp: 'ユーザー名とパスワードだけで作れます。復旧用のメールは任意です。',
     signedIn: 'サインインしています。あなたの鯉に名前がつき、伝言とチャットができます。',
     signOut: 'サインアウト',

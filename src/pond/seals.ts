@@ -127,8 +127,19 @@ export const nameless = (a: Album): boolean => STROKES.every((id) => id in a.fad
 export const aged = (n: number): number => (n > 0 ? 1 - Math.exp(-n / 150) : 0);
 /** The way back through the album that opens the end: the looks' seals in the order the volumes keep them. */
 export const WAY: string[] = VOLUMES.slice(0, 2).flatMap((v) => v.seals.map((x) => x.id));
-/** The steps taken so far with one more seal pressed: the next on the way goes on, anything else starts again. */
-export const walked = (steps: string[], id: string): string[] => (id === WAY[steps.length] ? [...steps, id] : id === WAY[0] ? [id] : []);
+const WAY_BACK: string[] = [...WAY].reverse();
+/**
+ * The steps taken so far with one more seal pressed: accepts either forward album order (1 -> 10)
+ * or reverse order (10 -> 1), matching "go back the way you came". Anything off the path starts again.
+ */
+export function walked(steps: string[], id: string): string[] {
+  if (steps.length > 0) {
+    const path = steps[0] === WAY[0] ? WAY : WAY_BACK;
+    if (id === path[steps.length]) return [...steps, id];
+  }
+  if (id === WAY[0] || id === WAY_BACK[0]) return [id];
+  return [];
+}
 
 /**
  * The looks as two chains, a volume each: a look on show carries a clue to the next one's gesture, until
@@ -302,7 +313,7 @@ export const SEAL_WORDS: Record<Lang, SealWords> = {
       catch: 'Tap a lily pad while the spider is about.',
       race: 'At Dragon Boat a boat crosses, far off. Paddle with it: press the water beside it.',
       dragon: 'A koi that leaps often enough may never come down.',
-      taiji: 'Ink remembers an old code: ↑ ↑ ↓ ↓ ← → ← → B A.',
+      taiji: 'In ink, trace an S on the water, or enter the old code: ↑ ↑ ↓ ↓ ← → ← → B A.',
       true: 'A copy is never signed. Ten looks, ten strokes.'
     },
     thanks: {
@@ -374,7 +385,7 @@ export const SEAL_WORDS: Record<Lang, SealWords> = {
       catch: '跳蛛在的时候，点一片荷叶。',
       race: '端午那天，远处有龙舟划过。在船边点水，帮它划到对岸。',
       dragon: '鱼跃得够多，就不再落下。',
-      taiji: '墨里还认一句老口诀：↑ ↑ ↓ ↓ ← → ← → B A。',
+      taiji: '在墨里画一道 S，或默念老口诀：↑ ↑ ↓ ↓ ← → ← → B A。',
       true: '临本不落款。十种样子，十笔。'
     },
     thanks: {
@@ -446,7 +457,7 @@ export const SEAL_WORDS: Record<Lang, SealWords> = {
       catch: '蜘蛛がいるとき、蓮の葉をたたく。',
       race: '端午の日、遠くを竜舟が渡る。そばの水をたたいて、いっしょに漕ぐ。',
       dragon: '何度も跳ねた鯉は、もう落ちてこない。',
-      taiji: '墨は古い合言葉を覚えている：↑ ↑ ↓ ↓ ← → ← → B A。',
+      taiji: '墨の水面に S を描くか、古い合言葉を：↑ ↑ ↓ ↓ ← → ← → B A。',
       true: '臨書に落款はない。十の姿に、十画。'
     },
     thanks: {
@@ -570,11 +581,12 @@ export function albumHTML(a: Album, vols: Volume[], lang: Lang, fresh: string[] 
     const n = v.seals.filter((s) => has(a, s.id)).length,
       done = full(a, v);
     return `<section class="vol" data-vol="${v.id}"${done ? ' data-done' : ''}><header><i>${lang === 'en' ? roman[i] : `第${'一二三四五六'[i]}${lang === 'ja' ? '冊' : '册'}`}</i><b>${esc(w.volumes[v.id])}</b><em>${n} / ${v.seals.length}</em></header><div class="leaf"><ol class="slots">${v.seals
-      .map((s) =>
-        has(a, s.id)
-          ? `<li data-found${s.id in a.faded ? ' data-faded' : ''} data-id="${s.id}">${sealMark(s)}<span class="nm">${esc(w.names[s.id])}</span><time datetime="${a.found[s.id]}">${dayText(a.found[s.id], lang)}</time></li>`
-          : `<li${TRACES[s.id] ? ` data-trace="${s.id}"` : ''}>${sealBlank(s)}${TRACES[s.id] ? `<svg class="trace" viewBox="0 0 60 60" aria-hidden="true">${TRACES[s.id]}</svg>` : ''}<span class="hint">${esc(w.hints[s.id])}</span></li>`
-      )
+      .map((s) => {
+        const pick = WAY.includes(s.id) || s.id === 'rubbing';
+        return has(a, s.id)
+          ? `<li data-found${s.id in a.faded ? ' data-faded' : ''} data-id="${s.id}"${pick ? ' role="button" tabindex="0"' : ''}>${sealMark(s)}<span class="nm">${esc(w.names[s.id])}</span><time datetime="${a.found[s.id]}">${dayText(a.found[s.id], lang)}</time></li>`
+          : `<li${TRACES[s.id] ? ` data-trace="${s.id}" role="button" tabindex="0"` : ''}>${sealBlank(s)}${TRACES[s.id] ? `<svg class="trace" viewBox="0 0 60 60" aria-hidden="true">${TRACES[s.id]}</svg>` : ''}<span class="hint">${esc(w.hints[s.id])}</span></li>`;
+      })
       .join(
         ''
       )}${`<li class="soon"><b class="seal-m blank" data-shape="square" aria-hidden="true"></b><span class="hint">${esc(w.soon)}</span></li>`.repeat(v.soon ?? 0)}</ol>${

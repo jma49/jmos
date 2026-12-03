@@ -888,9 +888,22 @@ button.more:hover {
   max-width: 60ch;
   color: var(--mist-dim);
 }
-.sheet a {
+.sheet a:not(.link) {
+  text-decoration: underline;
   text-decoration-color: var(--koi);
   text-underline-offset: 3px;
+}
+.sheet .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  font: 400 13px / 1 var(--body);
+  color: var(--mist-dim);
+  transition: color 0.15s;
+}
+.sheet .back:hover {
+  color: var(--mist);
 }
 .rows {
   list-style: none;
@@ -1065,6 +1078,11 @@ button.more:hover {
 .toc .go b {
   font: 600 clamp(28px, 2.55vw, 36px) / 1 var(--display);
   transition: translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.toc .go:focus-visible {
+  outline: 1.5px solid var(--gold);
+  outline-offset: 4px;
+  border-radius: 8px;
 }
 .toc .row:hover .go b,
 .toc .go:focus-visible b {
@@ -1664,6 +1682,45 @@ button.more:hover {
   gap: 16px;
   margin-top: 24px;
 }
+.sheet .now-meta {
+  flex: 1;
+  min-width: 0;
+}
+.sheet .now-ctl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.sheet .now-ctl button {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--lift);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  transition:
+    background 0.15s,
+    box-shadow 0.15s;
+}
+.sheet .now-ctl button:hover {
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 0 0 1px var(--mist-dim);
+}
+.sheet .now-ctl button svg {
+  fill: var(--mist);
+  display: block;
+}
+.sheet .now-ctl #nowPlay {
+  width: 38px;
+  height: 38px;
+  background: var(--mist);
+  box-shadow: none;
+}
+.sheet .now-ctl #nowPlay svg {
+  fill: var(--ink);
+}
 .sheet .now-song img {
   width: 84px;
   height: 84px;
@@ -1771,6 +1828,19 @@ button.more:hover {
 }
 #pond[data-ink] .pill {
   color: #1b1916;
+  background: rgba(241, 233, 216, 0.65);
+}
+#pond[data-ink]:not(.nogl) .pill.glass {
+  background: rgba(241, 233, 216, 0.24);
+}
+#pond[data-ink]:not(.nogl) .pill.glass:hover {
+  background: rgba(27, 25, 22, 0.08);
+}
+#pond[data-ink] .now-ctl #nowPlay {
+  background: #1b1916;
+}
+#pond[data-ink] .now-ctl #nowPlay svg {
+  fill: #f1e9d8;
 }
 #pond[data-ink] .tag {
   color: #1b1916;
@@ -1862,21 +1932,36 @@ button.more:hover {
 #pond[data-ink] .now-song img {
   box-shadow: 0 10px 24px rgba(60, 45, 25, 0.25);
 }
-/* In ink the words are Chinese, in the brush, which reads small: the running text is set larger and looser. */
+/* In Chinese the brush reads small: running text, hints and labels are set larger and looser so strokes stay open. */
 #pond[lang='zh'] .say {
   font-size: clamp(18px, 1.5vw, 21px);
   line-height: 1.7;
 }
 #pond[lang='zh'] .sheet .lede {
-  font-size: 17.5px;
-  line-height: 1.75;
+  font-size: 18.5px;
+  line-height: 1.8;
 }
 #pond[lang='zh'] .sheet .notes q,
-#pond[lang='zh'] .sheet .signin {
-  font-size: 16px;
+#pond[lang='zh'] .sheet .signin,
+#pond[lang='zh'] .sheet .chat span {
+  font-size: 16.5px;
+  line-height: 1.65;
+}
+#pond[lang='zh'] .sheet .rooms button,
+#pond[lang='zh'] .sheet .acct label,
+#pond[lang='zh'] .sheet .back {
+  font-size: 15px;
 }
 #pond[lang='zh'] .alm .txt {
-  font-size: 12.5px;
+  font-size: 14.5px;
+  line-height: 1.35;
+}
+#pond[lang='zh'] .album .nm {
+  font-size: 16px;
+}
+#pond[lang='zh'] .album .grand {
+  font-size: 16px;
+  line-height: 1.7;
 }
 
 /* ---------- the language in three segments, and each look's colours and type ---------- */
@@ -2024,6 +2109,20 @@ button.more:hover {
 }
 #pond[data-look='glow'] {
   font-weight: 500;
+}
+/* Song titles and artists in glow, blueprint and ASCII inherit the look's own face rather than classical serif. */
+#pond[data-look='glow'] :is(.toc #npTitle, .toc #npWho, .np b, .songs b, .sheet .now-song b),
+#pond[data-look='blueprint'] :is(.toc #npTitle, .toc #npWho, .np b, .songs b, .sheet .now-song b),
+#pond[data-look='ascii'] :is(.toc #npTitle, .toc #npWho, .np b, .songs b, .sheet .now-song b) {
+  font-family: var(--body);
+}
+#pond[data-look='blueprint'] .toc #npTitle,
+#pond[data-look='ascii'] .toc #npTitle {
+  font-size: 13.5px;
+}
+#pond[data-look='blueprint'] .toc #npWho,
+#pond[data-look='ascii'] .toc #npWho {
+  font-size: 12px;
 }
 
 /* Blueprint: a drawing on blue paper. A draughtsman's hand for what is large, a plotter's type to read. */
@@ -2188,9 +2287,6 @@ button.more:hover {
   text-align: center;
   translate: var(--dx, 0) var(--dy, 0);
 }
-.kuan > span span:nth-child(2) {
-  margin-bottom: 8px;
-}
 /* the seal: 锦 over 程, white cut out of vermilion, its edge a little uneven as a stone's is; each
    character's ink is measured and centred in its half (alignInk) */
 .kuan .seal {
@@ -2263,10 +2359,15 @@ button.more:hover {
 }
 /* the term in the blueprint, in the drawing's title block; in ukiyo-e it stands on the water as it is */
 /* (the title block's frame is drawn round the clock where it stands: it takes no room of its own) */
+#pond[data-look='blueprint'] .alm {
+  isolation: isolate;
+}
 #pond[data-look='blueprint'] .alm::before {
   content: '';
   position: absolute;
   inset: -9px -10px;
+  z-index: -1;
+  background: rgba(10, 42, 92, 0.56);
   box-shadow: inset 0 0 0 1px rgba(225, 240, 255, 0.5);
   pointer-events: none;
 }
@@ -2661,8 +2762,8 @@ button.more:hover {
   translate: -50% 0;
   overflow: visible;
   fill: none;
-  stroke: #8a3a2a;
-  stroke-width: 2.4;
+  stroke: #a83220;
+  stroke-width: 2.6;
   stroke-linecap: round;
   stroke-linejoin: round;
   opacity: 0;
@@ -2673,7 +2774,7 @@ button.more:hover {
   opacity: 1;
 }
 .album .slots li[data-show] .seal-m.blank {
-  opacity: 0.35;
+  opacity: 0.2;
 }
 .album .slots li[data-show] .trace .s {
   stroke-dasharray: 100;
@@ -2685,7 +2786,7 @@ button.more:hover {
 .album .slots .trace .t {
   transform-box: fill-box;
   transform-origin: center;
-  fill: #8a3a2a;
+  fill: #a83220;
   stroke: none;
   opacity: 0;
 }
@@ -2694,15 +2795,16 @@ button.more:hover {
 }
 .album .slots .trace .moon,
 .album .slots .trace .ring {
-  stroke: rgba(138, 58, 42, 0.35);
-  stroke-width: 1.4;
+  stroke: rgba(168, 50, 32, 0.55);
+  stroke-width: 1.6;
 }
 .album .slots .trace .ring {
   opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
 }
 .album .slots li[data-show] .trace .ring {
-  transform-origin: 30px 30px;
-  animation: trace-ring 2.2s 1s ease-out infinite;
+  animation: trace-ring 2.2s 0.45s ease-out infinite;
 }
 @keyframes trace-draw {
   0% {
@@ -2772,7 +2874,12 @@ button.more:hover {
   color: rgba(42, 35, 28, 0.62);
   text-wrap: balance;
 }
-#pond:lang(zh) .album .hint,
+#pond:lang(zh) .album .hint {
+  font-style: normal;
+  font-size: 15px;
+  line-height: 1.5;
+  color: rgba(42, 35, 28, 0.78);
+}
 #pond:lang(ja) .album .hint {
   font-style: normal;
   font-size: 12.5px;

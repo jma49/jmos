@@ -117,6 +117,11 @@
 #pond[data-look='dunhuang'] .seg button[aria-pressed='true'] {
   color: var(--deep);
 }
+#pond[data-look='qinghua'] .now-ctl #nowPlay svg,
+#pond[data-look='dunhuang'] .now-ctl #nowPlay svg,
+#pond[data-look='relief'] .now-ctl #nowPlay svg {
+  fill: var(--deep);
+}
 #pond[data-look='qinghua'] .term-v {
   color: #1c3f9a;
 }
@@ -216,7 +221,25 @@
 #pond[data-look='relief'] .stamp {
   bottom: calc(var(--frame) + 58px);
 }
-#pond[data-look='qinghua'] .veil {
+#pond[data-look='qinghua'] .pill,
+#pond[data-look='dunhuang'] .pill,
+#pond[data-look='relief'] .pill {
+  color: var(--mist);
+  background: color-mix(in srgb, var(--deep) 68%, transparent);
+}
+#pond[data-look='qinghua']:not(.nogl) .pill.glass,
+#pond[data-look='dunhuang']:not(.nogl) .pill.glass,
+#pond[data-look='relief']:not(.nogl) .pill.glass {
+  background: color-mix(in srgb, var(--deep) 24%, transparent);
+}
+#pond[data-look='qinghua']:not(.nogl) .pill.glass:hover,
+#pond[data-look='dunhuang']:not(.nogl) .pill.glass:hover,
+#pond[data-look='relief']:not(.nogl) .pill.glass:hover {
+  background: var(--lift);
+}
+#pond[data-look='qinghua'] .veil,
+#pond[data-look='dunhuang'] .veil,
+#pond[data-look='relief'] .veil {
   padding: calc(var(--frame) + 6px);
 }
 @media (max-width: 860px) {
@@ -237,7 +260,9 @@
   #pond[data-look='qinghua'] .hud {
     padding-inline: calc(var(--frame) + 6px);
   }
-  #pond[data-look='qinghua'] .veil {
+  #pond[data-look='qinghua'] .veil,
+  #pond[data-look='dunhuang'] .veil,
+  #pond[data-look='relief'] .veil {
     padding: calc(var(--frame) + 2px);
   }
 }
@@ -356,12 +381,18 @@
   mix-blend-mode: screen;
   opacity: 0.5;
 }
-/* a seal pressed on the way to it answers the press */
+/* found look seals can be pressed to revisit their look, or to walk the album for the rubbing */
 .album .slots li[data-found][data-id] {
   cursor: default;
 }
+.album .slots li[data-found][role='button'] {
+  cursor: pointer;
+}
+.album .slots li[data-found][role='button']:hover .seal-m {
+  scale: 1.05;
+}
 .album .slots li[data-step] .seal-m {
-  scale: 0.9;
+  scale: 0.9 !important;
   transition: scale 0.12s ease;
 }
 .album .slots li .seal-m {

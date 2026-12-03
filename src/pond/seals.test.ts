@@ -129,14 +129,23 @@ describe('the end', () => {
     expect(allFull(a, all)).toBe(false);
     expect(allFull(stamp(a, 'rubbing', '2026-11-14', all).album, all)).toBe(true);
   });
-  it('is opened by pressing the looks\u2019 seals in the order the album keeps them', () => {
+  it('is opened by pressing the looks\u2019 seals forward or in reverse order', () => {
     expect(WAY).toEqual(['ink', 'ukiyo', 'monet', 'qinghua', 'dunhuang', 'glow', 'blueprint', 'ascii', 'stars', 'relief']);
     let steps: string[] = [];
     for (const id of WAY) steps = walked(steps, id);
     expect(steps).toEqual(WAY);
-    // a wrong seal starts the way again; the first seal starts it from one
+    // reverse order ("go back the way you came") also completes the walk
+    const back = [...WAY].reverse();
+    let rev: string[] = [];
+    for (const id of back) rev = walked(rev, id);
+    expect(rev).toEqual(back);
+    // a wrong seal starts the way again; either end starts a fresh walk in that direction
     expect(walked(['ink', 'ukiyo'], 'glow')).toEqual([]);
     expect(walked(['ink', 'ukiyo'], 'ink')).toEqual(['ink']);
+    expect(walked(['ink', 'ukiyo'], 'relief')).toEqual(['relief']);
+    expect(walked(['relief', 'stars'], 'glow')).toEqual([]);
+    expect(walked(['relief', 'stars'], 'relief')).toEqual(['relief']);
+    expect(walked(['relief', 'stars'], 'ink')).toEqual(['ink']);
     expect(walked([], 'ukiyo')).toEqual([]);
   });
 });
@@ -333,8 +342,15 @@ describe('the album as a sheet', () => {
     expect(html).toContain('>墨<');
     expect(html).toContain(SEAL_WORDS.en.hints.ukiyo);
     expect(html).not.toContain(SEAL_WORDS.en.hints.ink);
-    // one not found is printed faintly in its empty place, never as found
-    expect(html).toContain('<li data-trace="ukiyo"><b class="seal-m blank" data-shape="tall"');
+    // one not found is printed faintly in its empty place, never as found, and is keyboard-accessible
+    expect(html).toContain('<li data-trace="ukiyo" role="button" tabindex="0"><b class="seal-m blank" data-shape="tall"');
+    // a found look seal is interactive, while an occasion seal is not
+    expect(html).toContain('<li data-found data-id="ink" role="button" tabindex="0">');
+    const all = volumes(false);
+    const withRain = stamp(stamp(emptyAlbum(), 'rain', '2026-11-12', all).album, 'rubbing', '2026-11-12', all).album;
+    const allHtml = albumHTML(withRain, all, 'en');
+    expect(allHtml).toContain('<li data-found data-id="rubbing" role="button" tabindex="0">');
+    expect(allHtml).toContain('<li data-found data-id="rain">');
     // with its gesture drawn small, to be shown when the place is pressed; a found seal has none
     expect(html).toContain('<svg class="trace"');
     expect(html.match(/class="trace"/g)).toHaveLength(4);

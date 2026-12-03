@@ -28,30 +28,34 @@ export interface PeopleHooks {
 
 let hooks: PeopleHooks | null = null;
 let social: Social | null = null;
+let backendReq: Promise<Social | null> | null = null;
+let endingsReq: Promise<number> | null = null;
 let presence: Presence | null = null;
 let account: Account | null = null;
 const color = CURSOR_COLORS[Math.floor(Math.random() * CURSOR_COLORS.length)];
 
-/** The backend, loaded on first use; null when this build has none. */
-export async function backend(): Promise<Social | null> {
-  if (social) return social;
-  const s = await getSocial();
-  if (!s || social) return social ?? s;
-  social = s;
-  s.onAccount((a) => {
-    account = a;
-    presence?.update(info());
-    hooks?.onAccount(a);
-  });
-  presence = s.joinPresence(info(), {
-    onVisitors: (all) => hooks?.onVisitors(all.filter((v) => !v.self)),
-    onCursor: () => {},
-    onLeave: () => {},
-    onSignal: () => {}
-  });
-  addEventListener('pagehide', () => presence?.leave());
-  void readNotes();
-  return s;
+/** The backend, loaded once on first use; null when this build has none. */
+export function backend(): Promise<Social | null> {
+  if (social) return Promise.resolve(social);
+  return (backendReq ??= (async () => {
+    const s = await getSocial();
+    if (!s || social) return social ?? s;
+    social = s;
+    s.onAccount((a) => {
+      account = a;
+      presence?.update(info());
+      hooks?.onAccount(a);
+    });
+    presence = s.joinPresence(info(), {
+      onVisitors: (all) => hooks?.onVisitors(all.filter((v) => !v.self)),
+      onCursor: () => {},
+      onLeave: () => {},
+      onSignal: () => {}
+    });
+    addEventListener('pagehide', () => presence?.leave());
+    void readNotes();
+    return s;
+  })());
 }
 
 const info = () => ({ color, ...(account ? { username: account.username } : {}) });
@@ -99,9 +103,15 @@ export async function signOut() {
 }
 
 /** How many visitors have reached the pond's third ending: the pond ages with them (decision 0029). */
-export async function endings(): Promise<number> {
-  const s = await backend();
-  return s ? s.pondEndings() : 0;
+export function endings(): Promise<number> {
+  return (endingsReq ??= (async () => {
+    try {
+      const s = await backend();
+      return s ? await s.pondEndings() : 0;
+    } finally {
+      endingsReq = null;
+    }
+  })());
 }
 
 /** Counts this visitor among them, once; false when it couldn't be done now, to ask again another day. */
