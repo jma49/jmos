@@ -10,7 +10,7 @@
 // expect (checked with valibot). Answers are cached at the edge for a day,
 // misses for an hour, so NetEase sees each song about once a day.
 
-import { Converter } from 'opencc-js';
+import { Converter } from 'opencc-js/cn2t';
 import * as v from 'valibot';
 
 const toTraditional = Converter({ from: 'cn', to: 'tw' });

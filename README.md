@@ -54,7 +54,7 @@ page at `/projects/<slug>/`.
   the same locally (npm warns about another major).
 - [Supabase](https://supabase.com): accounts, Postgres with row-level
   security, Realtime, Storage and Edge Functions (Deno).
-- [Vercel](https://vercel.com): hosting and four small functions in
+- [Cloudflare Workers](https://workers.cloudflare.com/) with static assets and a daily database check. The Worker shares four visitor endpoints with the Vercel fallback in
   `api/` (the visitor's location, a lyrics relay, the music library,
   cached at the edge, and whether a page can be framed in the Browser);
   what they read from other services is checked with valibot.
@@ -95,8 +95,20 @@ Copy `.env.example` to `.env`. Every value is optional.
 | `PUBLIC_SENTRY_DSN` | sending handled errors and crashes to Sentry (`src/os/core/report.ts`: a sample of one in five, nothing personal). Without it nothing is sent and the SDK never loads. Once it's set, add the DSN's ingest origin (`https://` and the host after the `@`, such as `https://o123456.ingest.us.sentry.io`) to `connect-src` in `Content-Security-Policy` in `vercel.json`. |
 | `SUPABASE_PROJECT_REF` | the Supabase project the scripts that use the Supabase CLI act on (`setup-soapbox.sh`, `job-hunt-import.mjs`); without it they use the project `supabase link` linked, and stop if there's none. Not secret, but no script has a project written in. |
 
-Set the same variables in Vercel, for Production (only `main` deploys, so
-there are no previews: `git.deploymentEnabled` in `vercel.json`).
+For Cloudflare Workers, build with Node 24 and `npm run build:cloudflare`
+to generate the site and its static security headers. Supply the public
+Supabase URL and publishable key at build time and as Worker runtime
+variables. The optional public Sentry DSN is only needed at build time.
+Deploy with `npx wrangler@4 deploy --keep-vars` from the production branch
+(`main`). Configure the apex and www as Worker custom domains. The
+Worker handles the daily keepalive and limits both relays together.
+The GitHub Actions workflow in `.github/workflows/cloudflare.yml` uses
+the repository variable `CLOUDFLARE_ACCOUNT_ID` and a Worker-scoped
+`CLOUDFLARE_API_TOKEN` secret. The build reads the repository secrets
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and
+`PUBLIC_SENTRY_DSN`. Set the first two on the Worker as well.
+For the Vercel fallback, set the same public build variables in Production
+and keep the deployment rules in `vercel.json`.
 Server-side secrets never go in `.env` or Vercel. They live in Supabase as Edge
 Function secrets:
 - the Telegram bot token, for the Soapbox bot;
@@ -137,7 +149,8 @@ src/config/        where the site lives (site.ts): its domain and addresses, for
 src/pages/         the home page, the pond, project pages, robots.txt, llms.txt
 src/content/       the site's copy (site.ts), the projects (Markdown) and their covers
 src/data/          songs, desktop pictures, the photo snapshot
-api/               Vercel Functions: geo, lyrics, songs, framing (docs/agents/api.md)
+worker/            Cloudflare routing, cache, rate limit and scheduled handler
+api/               Shared HTTP handlers: geo, lyrics, songs, framing (docs/agents/api.md)
 tests/             the Vercel Functions' unit tests (api/; not in api/, or Vercel would deploy them), the lint's probes and the docs' paths
 supabase/          migrations, the schema generated from them, Edge Functions (deployed as config.toml says), database tests
 scripts/           preview capture, photo refresh, favicon and portrait builders, bot setup

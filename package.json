@@ -25,7 +25,8 @@
     "test:db": "bash supabase/tests/run.sh",
     "db:generate": "bash supabase/tests/run.sh --write",
     "test:smoke": "node scripts/smoke.mjs",
-    "perf": "node scripts/perf-audit.mjs"
+    "perf": "node scripts/perf-audit.mjs",
+    "build:cloudflare": "npm run build && node scripts/cloudflare.mjs"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.7",
