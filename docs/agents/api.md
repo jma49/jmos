@@ -209,3 +209,21 @@ nothing. See its README.
   firewall publish` (from a checkout linked to the `jmos` project). The
   other endpoints are either cached (`/api/songs`) or limited by the
   database (`account-recovery`, and everything members write).
+
+## Cloudflare Workers
+
+The entry point in `worker/index.ts` adapts Cloudflare request metadata
+to the geo handler. Only public lookups with shared cache lifetimes
+enter the Cache API. Geo and the daily scheduled keepalive bypass it.
+The two relays share a Workers rate limit of 60 requests per IP per
+minute at each location. Cloudflare's limiter is approximate.
+
+The framing handler validates both address families at each hop, then
+uses the public Workers fetch service with manual redirects. Workers
+does not support Node's custom lookup callback. Do not connect private
+network bindings to this Worker. Vercel and the local server retain
+the Node transport with pinned addresses.
+
+The static build writes the shared security headers from `vercel.json`
+using `scripts/cloudflare.mjs`. Keep the room document routed through
+the Worker so only that document gets its WebAssembly exception.

@@ -19,7 +19,7 @@ export default defineConfig({
     build: { assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined) },
     // The commit being built, for About This Mac. Vercel sets it; local builds say "dev".
     define: {
-      __JMOS_BUILD__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 7) || 'dev')
+      __JMOS_BUILD__: JSON.stringify((process.env.WORKERS_CI_COMMIT_SHA ?? process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 7) || 'dev')
     }
   }
 });

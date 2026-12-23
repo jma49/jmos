@@ -48,3 +48,7 @@ CLAUDE.local.md
 tools/pond/room/.work/
 # pictures the room's shot scripts take
 tools/pond/room/web/*.png
+
+# Local Cloudflare state
+.wrangler/
+.dev.vars*
