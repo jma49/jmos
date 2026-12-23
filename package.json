@@ -76,7 +76,7 @@
     "sharp@0.35.4": true
   },
   "overrides": {
-    "minimatch": "^11.0.8",
+    "minimatch": "^11.0.22",
     "css-select": {
       "domutils": "^4.1.2"
     }
